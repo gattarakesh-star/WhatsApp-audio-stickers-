@@ -606,6 +606,15 @@
   });
   el.vtFull.addEventListener("click", () => applyVideoPreset(state.videoDuration || 4));
 
+  function guessKind(file) {
+    const name = (file.name || "").toLowerCase();
+    const type = file.type || "";
+    if (engine.isAnimationFile && engine.isAnimationFile(file)) return "gif";
+    if (type.startsWith("video/") || /\.(mp4|webm|mov|mkv|m4v)$/.test(name)) return "video";
+    if (type.startsWith("image/") || /\.(gif|webp|png|jpe?g)$/.test(name)) return "image";
+    return null;
+  }
+
   async function handleVisualFile(file) {
     if (!file) return;
     clearResult();
@@ -618,6 +627,14 @@
     if (engine.isAudioFile(file)) {
       await handleAudioFile(file);
       return;
+    }
+
+    // Unlock steps 2–4 immediately. Slow probing must never leave Step 2 greyed out.
+    const guessed = guessKind(file);
+    if (guessed) {
+      state.visualFile = file;
+      state.visualKind = guessed;
+      updateCreateButton();
     }
 
     setStatus("Reading your media…");
@@ -689,6 +706,9 @@
     } catch (err) {
       setDrop(el.visualDrop, "Could not read that file", err.message, "error");
       setStatus(err.message, "error");
+    } finally {
+      // Always refresh the step states, even when probing failed.
+      updateCreateButton();
     }
   }
 
