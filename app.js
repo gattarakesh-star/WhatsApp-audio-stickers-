@@ -764,13 +764,19 @@
           // No usable audio track either — fall through to a clear error.
         }
       }
-      // Clear the broken selection so Step 2 does not stay open with a dead file.
-      state.visualFile = null;
-      state.visualKind = null;
-      state.audioFile = null;
-      state.audioInfo = null;
-      setDrop(el.visualDrop, "Could not read that file", message, "error");
-      setStatus(message, "error");
+      // NEVER clear the selection here. Even if preview/conversion fails,
+      // Steps 2–4 must stay open for the user to continue.
+      state.visualFile = originalFile;
+      state.visualKind = guessKind(originalFile) || "video";
+      el.videoTrimField.hidden = false;
+      el.vtReadout.textContent = "Preview unavailable for this file — you can still continue.";
+      setDrop(
+        el.visualDrop,
+        originalFile.name || "Selected video",
+        `${message} — Steps 2–4 are open.`,
+        "error"
+      );
+      setStatus(`${message} Steps 2–4 are open; preview may be unavailable.`, "error");
     } finally {
       // Always refresh the step states, even when probing failed.
       updateCreateButton();
