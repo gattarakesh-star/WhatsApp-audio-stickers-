@@ -463,7 +463,12 @@
   }
 
   function isVideoFile(file) {
-    return /^video\//i.test(file.type || "") || /\.(mp4|mov|webm|mkv|m4v|avi|ogv|3gp)$/i.test(file.name || "");
+    return (
+      /^video\//i.test(file.type || "") ||
+      /\.(mp4|m4v|mov|webm|mkv|avi|ogv|ogx|3gp|3g2|flv|wmv|mpeg|mpg|mpe|mts|m2ts|ts|vob|rm|rmvb|asf|divx|f4v)$/i.test(
+        file.name || ""
+      )
+    );
   }
 
   function imageType(file) {

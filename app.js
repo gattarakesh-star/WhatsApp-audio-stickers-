@@ -146,9 +146,9 @@
     "video-sound": {
       title: "Select Video",
       subtitle: "Clip any video with its built-in audio into an animated WhatsApp audio sticker.",
-      accept: "video/*,.mp4,.webm,.mov,.mkv",
+      accept: "video/*,.mp4,.webm,.mov,.mkv,.m4v,.avi,.ogv,.3gp,.flv,.wmv,.mpeg,.mpg,.mts,.ts",
       drop: "Drop a video here, or click to browse",
-      hint: "MP4 (H.264 + AAC) or WebM work best. MKV/HEVC may not play on mobile — convert first. Image/GIF auto-switches tabs.",
+      hint: "Any video format — MKV, HEVC, AV1, AVI, MOV and more are converted in your browser if needed. Image/GIF auto-switches tabs.",
       icon: "🎬",
       video: true,
       audio: false,
@@ -607,16 +607,21 @@
   el.vtFull.addEventListener("click", () => applyVideoPreset(state.videoDuration || 4));
 
   function guessKind(file) {
-    const name = (file.name || "").toLowerCase();
-    const type = file.type || "";
     if (engine.isAnimationFile && engine.isAnimationFile(file)) return "gif";
-    if (type.startsWith("video/") || /\.(mp4|webm|mov|mkv|m4v)$/.test(name)) return "video";
-    if (type.startsWith("image/") || /\.(gif|webp|png|jpe?g)$/.test(name)) return "image";
+    if (engine.isVideoFile && engine.isVideoFile(file)) return "video";
+    if (engine.isImageFile && engine.isImageFile(file)) return "image";
     return null;
+  }
+
+  function isVideoDecodeError(err) {
+    const message = err && err.message ? err.message : String(err);
+    return /could not decode|format error|unsupported|decode|timed out|could not read this video/i.test(message);
   }
 
   async function handleVisualFile(file) {
     if (!file) return;
+    const originalFile = file;
+    let convertedInBrowser = false;
     clearResult();
     el.videoTrimField.hidden = true;
     revoke(state.videoUrl);
@@ -664,15 +669,43 @@
         mediaH = probe.height || 1;
       } else if (engine.isVideoFile(file) || (file.type || "").startsWith("video/")) {
         setStatus("Reading video…");
-        const probe = await withTimeout(engine.probeVideo(file), 8000, null);
-        if (!probe) throw new Error("Could not read this video. Try another file.");
+        let probe = null;
+        let probeError = null;
+        try {
+          probe = await withTimeout(engine.probeVideo(file), 8000, null);
+        } catch (err) {
+          probeError = err;
+          if (!isVideoDecodeError(err)) throw err;
+        }
+
+        // If the browser cannot play this container/codec, convert it locally with ffmpeg.wasm.
+        if (!probe) {
+          if (!window.WAAS_TRANSCODE || typeof window.WAAS_TRANSCODE.convert !== "function") {
+            throw probeError || new Error("The video converter did not load. Reload the page and try again.");
+          }
+          if (probeError && !isVideoDecodeError(probeError)) throw probeError;
+          setStatus("This video needs conversion for your browser…");
+          try {
+            const converted = await window.WAAS_TRANSCODE.convert(file, (msg) => setStatus(msg));
+            if (!converted) throw new Error("The converter did not return a video.");
+            file = converted;
+            convertedInBrowser = true;
+            setStatus("Checking the converted video…");
+            probe = await withTimeout(engine.probeVideo(file), 12000, null);
+            if (!probe) throw new Error("The converted video still could not be played.");
+          } catch (convErr) {
+            const message = convErr && convErr.message ? convErr.message : String(convErr);
+            throw new Error(`Could not convert this video: ${message}`);
+          }
+        }
+
         kind = "video";
         duration = probe.duration || 0;
         mediaW = probe.width || 1;
         mediaH = probe.height || 1;
         setStatus("Preparing video preview…");
         dataUrl = await withTimeout(videoThumbnail(file), 8000, null);
-        meta = `Video · ${fmtTime(duration)} · ${fmtBytes(file.size)}`;
+        meta = `Video · ${fmtTime(duration)} · ${fmtBytes(file.size)}${convertedInBrowser ? " · converted in browser" : ""}`;
         setStatus("Building the trimmer…");
         await withTimeout(showVideoTrim(file, duration), 8000, null);
       }
@@ -687,7 +720,12 @@
       if ((kind === "image" || kind === "gif") && state.tab === "video-sound") applyTab("image-audio", false);
       setVisualPreview(file, dataUrl);
       showCrop(state.visualUrl || dataUrl, mediaW, mediaH);
-      setDrop(el.visualDrop, file.name, meta, "loaded");
+      setDrop(
+        el.visualDrop,
+        convertedInBrowser ? `${originalFile.name} (converted in browser)` : file.name,
+        meta,
+        "loaded"
+      );
       updateCreateButton();
 
       if (kind === "video") {
@@ -706,9 +744,9 @@
     } catch (err) {
       const message = err && err.message ? err.message : String(err);
       // If the browser cannot play the video, try to keep its audio and use a gradient cover.
-      if (state.visualKind === "video" && /could not decode|format error|unsupported/i.test(message)) {
+      if (state.visualKind === "video" && /could not decode|format error|unsupported|could not convert|still could not be played/i.test(message)) {
         try {
-          const buffer = await withTimeout(engine.decodeAudioFile(file), 8000, null);
+          const buffer = await withTimeout(engine.decodeAudioFile(originalFile), 8000, null);
           if (buffer && buffer.length) {
             const wav = audioBufferToWavFile(buffer);
             const cover = await makeGradientCover();

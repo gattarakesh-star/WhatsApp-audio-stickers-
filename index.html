@@ -81,10 +81,10 @@
           <div class="wa-step-head"><span class="wa-step-num">1</span><h3 id="step1-title">Select Video</h3></div>
           <div class="wa-step-body">
             <label class="dropzone wa-dropzone" id="visual-drop" for="visual-input">
-              <input id="visual-input" type="file" accept="video/*,.mp4,.webm,.mov,.mkv" hidden />
+              <input id="visual-input" type="file" accept="video/*,.mp4,.webm,.mov,.mkv,.m4v,.avi,.ogv,.3gp,.flv,.wmv,.mpeg,.mpg,.mts,.ts" hidden />
               <span class="dz-icon" aria-hidden="true">🎬</span>
               <span class="dz-title" id="visual-name">Drop a video here, or click to browse</span>
-              <span class="dz-sub" id="visual-meta">MP4 (H.264 + AAC) or WebM work best. MKV/HEVC may not play on mobile — convert first. Image/GIF auto-switches tabs.</span>
+              <span class="dz-sub" id="visual-meta">Any video format — MKV, HEVC, AV1, AVI, MOV and more are converted in your browser if needed. Image/GIF auto-switches tabs.</span>
             </label>
             <div class="preview-row">
               <div class="preview-box"><img id="visual-preview" alt="Visual preview" hidden /></div>
@@ -337,6 +337,7 @@
   </footer>
 
   <script src="./vendor/waas-convert.js"></script>
+  <script src="./vendor/waas-transcode.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

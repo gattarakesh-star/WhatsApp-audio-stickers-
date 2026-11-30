@@ -1,6 +1,6 @@
 # WhatsApp Audio Sticker Studio
 
-A free, privacy-first website that converts an uploaded sound + picture (or short video/GIF) into WhatsApp-ready **audio sticker files**. Everything runs in the browser; no file is uploaded to a server.
+A free, privacy-first website that converts an uploaded sound + picture (or short video/GIF) into WhatsApp-ready **audio sticker files**. Everything runs in the browser; no file is uploaded to a server. Videos the browser cannot decode (MKV, HEVC, AV1, AVI, etc.) are converted locally with ffmpeg.wasm on demand.
 
 Live format output:
 
@@ -46,8 +46,9 @@ A Chromium-based browser (Chrome / Edge / Brave) is required because the encoder
 index.html              UI markup
 styles.css              Theme and responsive layout
 app.js                  Uploads, trimming, options, download flow
-vendor/waas-convert.js  Browser-side WebP + Opus encoding engine
-vercel.json             Vercel headers/caching config
+vendor/waas-convert.js   Browser-side WebP + Opus encoding engine
+vendor/waas-transcode.js On-demand ffmpeg.wasm video compatibility converter
+vercel.json              Vercel headers/caching config
 NOTICE.md               Upstream attribution
 ```
 
