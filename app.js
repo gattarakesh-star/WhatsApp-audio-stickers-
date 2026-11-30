@@ -71,6 +71,24 @@
     downloadWebp: $("download-webp"),
     downloadOgg: $("download-ogg"),
     resetBtn: $("reset-btn"),
+    panel: $("wa-panel"),
+    themeToggle: $("theme-toggle"),
+    closePanel: $("close-panel"),
+    tabSubtitle: $("tab-subtitle"),
+    step1: $("step-1"),
+    step2: $("step-2"),
+    step3: $("step-3"),
+    step4: $("step-4"),
+    step1Title: $("step1-title"),
+    audioSection: $("audio-section"),
+    styleSection: $("style-section"),
+    createSection: $("create-section"),
+    fitChips: $("fit-chips"),
+    cornerChips: $("corner-chips"),
+    normalizeChip: $("normalize-chip"),
+    fadeChip: $("fade-chip"),
+    analyzeBtn: $("analyze-btn"),
+    diagnosticsLog: $("diagnostics-log"),
   };
 
   const state = {
@@ -92,6 +110,7 @@
     busy: false,
     capable: false,
     statusKind: "",
+    tab: "video-sound",
   };
 
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -123,6 +142,97 @@
     el.progressBar.style.width = "0%";
   }
 
+  const TABS = {
+    "video-sound": {
+      title: "Select Video",
+      subtitle: "Clip any video with its built-in audio into an animated WhatsApp audio sticker.",
+      accept: "video/*,.mp4,.webm,.mov,.mkv",
+      drop: "Drop a video here, or click to browse",
+      hint: "MP4, MOV, WebM, MKV, or drop an image/GIF and we'll switch tabs automatically",
+      icon: "🎬",
+      video: true,
+      audio: false,
+    },
+    "image-audio": {
+      title: "Select Image",
+      subtitle: "Pair a picture or GIF with your own audio clip.",
+      accept: "image/*,.gif,.webp,.png,.jpg,.jpeg",
+      drop: "Drop an image or GIF here, or click to browse",
+      hint: "GIF, WebP, JPG, PNG — we'll ask for a sound in Step 2",
+      icon: "🖼️",
+      video: false,
+      audio: true,
+    },
+    "video-gif-audio": {
+      title: "Select Video / GIF",
+      subtitle: "Clip a video or GIF and pair it with a separate sound track.",
+      accept: "video/*,image/*,.gif,.webp,.mp4,.webm,.mov",
+      drop: "Drop a video or GIF here, or click to browse",
+      hint: "MP4, WebM, MOV, GIF — then add your audio in Step 2",
+      icon: "🎞️",
+      video: true,
+      audio: true,
+    },
+  };
+
+  function updateSteps() {
+    const ready = !!state.visualFile && !!state.visualKind;
+    for (const step of [el.step2, el.step3, el.step4]) step.classList.toggle("unlocked", ready);
+    const cfg = TABS[state.tab];
+    el.styleSection.hidden = !ready;
+    el.createSection.hidden = !ready;
+    el.videoTrimField.hidden = !(ready && cfg.video && state.visualKind === "video");
+    el.audioSection.hidden = !(ready && cfg.audio);
+    el.cropField.hidden = !(ready && (state.visualKind === "image" || state.visualKind === "gif"));
+  }
+
+  function applyTab(tab, clearMedia = true) {
+    const cfg = TABS[tab];
+    if (!cfg) return;
+    state.tab = tab;
+    document.querySelectorAll(".wa-tab").forEach((button) => {
+      const active = button.dataset.tab === tab;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    el.tabSubtitle.textContent = cfg.subtitle;
+    el.step1Title.textContent = cfg.title;
+    el.visualInput.accept = cfg.accept;
+    el.visualName.textContent = cfg.drop;
+    el.visualMeta.textContent = cfg.hint;
+    const icon = el.visualDrop.querySelector(".dz-icon");
+    if (icon) icon.textContent = cfg.icon;
+    if (clearMedia) resetMedia();
+    updateSteps();
+    el.createBtn.disabled = true;
+  }
+
+  function resetMedia() {
+    clearResult();
+    state.visualFile = null;
+    state.visualKind = null;
+    state.visualDuration = 0;
+    state.audioFile = null;
+    state.audioInfo = null;
+    state.audioFromVideo = false;
+    revoke(state.visualUrl);
+    revoke(state.audioUrl);
+    revoke(state.videoUrl);
+    state.visualUrl = null;
+    state.audioUrl = null;
+    el.visualPreview.hidden = true;
+    el.audioPreview.hidden = true;
+    el.vtVideo.pause();
+    el.vtVideo.removeAttribute("src");
+    el.vtVideo.load();
+    state.videoUrl = null;
+    state.videoDuration = 0;
+    setDrop(el.visualDrop, null, null, "");
+    setDrop(el.audioDrop, null, null, "");
+    state.statusKind = "";
+    setStatus("Add a picture or video to get started.");
+  }
+
   function revoke(url) {
     if (url) URL.revokeObjectURL(url);
   }
@@ -143,6 +253,7 @@
   }
 
   function updateCreateButton() {
+    updateSteps();
     const ready = !!state.visualFile && !!state.visualKind && state.capable && !state.busy;
     el.createBtn.disabled = !ready;
     if (state.busy || state.statusKind === "ok" || state.statusKind === "error") return;
@@ -554,6 +665,9 @@
       state.visualFile = file;
       state.visualKind = kind;
       state.visualDuration = duration;
+      // Switch tabs automatically like the reference extension when the file type changes.
+      if (kind === "video" && state.tab === "image-audio") applyTab("video-sound", false);
+      if ((kind === "image" || kind === "gif") && state.tab === "video-sound") applyTab("image-audio", false);
       setVisualPreview(file, dataUrl);
       showCrop(state.visualUrl || dataUrl, mediaW, mediaH);
       setDrop(el.visualDrop, file.name, meta, "loaded");
@@ -611,11 +725,15 @@
     revoke(state.videoUrl);
     state.videoUrl = null;
     state.videoDuration = 0;
+    state.audioFile = null;
+    state.audioInfo = null;
+    el.audioPreview.hidden = true;
     try {
       const cover = await makeGradientCover();
       state.visualFile = cover.file;
       state.visualKind = "image";
       state.visualDuration = 0;
+      if (state.tab === "video-sound") applyTab("image-audio", false);
       setVisualPreview(cover.file, cover.dataUrl);
       showCrop(cover.dataUrl, 512, 512);
       setDrop(el.visualDrop, "Gradient cover", "Generated locally · no upload needed", "loaded");
@@ -951,8 +1069,7 @@
   });
 
   el.resetBtn.addEventListener("click", () => {
-    clearResult();
-    setStatus("Ready to create.");
+    resetMedia();
     document.getElementById("studio").scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
@@ -962,6 +1079,53 @@
     for (const url of state.resultUrls) revoke(url);
   });
 
+  // Extension-style panel controls
+  document.querySelectorAll(".wa-tab").forEach((button) => {
+    button.addEventListener("click", () => applyTab(button.dataset.tab));
+  });
+  el.fitChips.querySelectorAll("[data-fit]").forEach((button) => {
+    button.addEventListener("click", () => {
+      el.fitMode.value = button.dataset.fit;
+      el.fitChips.querySelectorAll("[data-fit]").forEach((b) => b.classList.toggle("active", b === button));
+    });
+  });
+  el.cornerChips.querySelectorAll("[data-corner]").forEach((button) => {
+    button.addEventListener("click", () => {
+      el.corner.value = button.dataset.corner;
+      el.cornerChips.querySelectorAll("[data-corner]").forEach((b) => b.classList.toggle("active", b === button));
+    });
+  });
+  el.normalizeChip.addEventListener("click", () => {
+    el.normalize.checked = !el.normalize.checked;
+    el.normalizeChip.classList.toggle("active", el.normalize.checked);
+  });
+  el.fadeChip.addEventListener("click", () => {
+    el.fade.checked = !el.fade.checked;
+    el.fadeChip.classList.toggle("active", el.fade.checked);
+  });
+  el.analyzeBtn.addEventListener("click", () => {
+    const advanced = el.analyzeBtn.closest(".wa-step-body").querySelector(".advanced");
+    if (advanced) advanced.open = true;
+    setStatus("Quality presets are picked automatically — click Create Sticker (Auto).");
+  });
+  el.themeToggle.addEventListener("click", () => {
+    const light = document.body.classList.toggle("light");
+    el.themeToggle.textContent = light ? "☾" : "☀";
+  });
+  el.closePanel.addEventListener("click", () => {
+    el.panel.hidden = true;
+    el.panel.style.display = "none";
+  });
+  if (engine && typeof engine === "object") {
+    engine.log = (level, event, data) => {
+      const line = `${new Date().toLocaleTimeString()} ${level.toUpperCase()} ${event}${data ? " " + JSON.stringify(data) : ""}`;
+      const log = el.diagnosticsLog;
+      log.textContent = (log.textContent === "Ready." ? "" : log.textContent + "\n") + line;
+      log.scrollTop = log.scrollHeight;
+    };
+  }
+
+  applyTab(state.tab, false);
   syncTrim();
   checkCapabilities();
 })();
