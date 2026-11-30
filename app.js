@@ -66,8 +66,10 @@
     progressBar: $("progress-bar"),
     result: $("result"),
     resultSummary: $("result-summary"),
+    resultVideo: $("result-video"),
     resultImage: $("result-image"),
     resultAudio: $("result-audio"),
+    downloadMp4: $("download-mp4"),
     downloadWebp: $("download-webp"),
     downloadOgg: $("download-ogg"),
     resetBtn: $("reset-btn"),
@@ -241,8 +243,16 @@
     for (const url of state.resultUrls) revoke(url);
     state.resultUrls = [];
     el.result.hidden = true;
+    el.resultVideo.pause();
+    el.resultVideo.hidden = true;
+    el.resultVideo.removeAttribute("src");
+    el.resultImage.hidden = true;
     el.resultImage.removeAttribute("src");
+    el.resultAudio.hidden = true;
     el.resultAudio.removeAttribute("src");
+    el.downloadMp4.removeAttribute("href");
+    el.downloadWebp.removeAttribute("href");
+    el.downloadOgg.removeAttribute("href");
   }
 
   function setDrop(drop, name, meta, kind) {
@@ -1104,49 +1114,133 @@
     };
   }
 
+  async function buildWhatsAppVideo() {
+    if (!window.WAAS_TRANSCODE || typeof window.WAAS_TRANSCODE.buildVideo !== "function") {
+      throw new Error("The video mixer did not load. Reload the page and try again.");
+    }
+    const audioDuration = (state.audioInfo && state.audioInfo.duration) || 0;
+    const dur = clamp(
+      state.visualKind === "video"
+        ? state.videoTrim.dur || state.videoDuration || 4
+        : audioDuration
+          ? Math.min(audioDuration, Number(el.trimLength.value) || 4)
+          : Number(el.trimLength.value) || 4,
+      0.4,
+      10
+    );
+    const start = clamp(
+      state.videoTrim.start || 0,
+      0,
+      Math.max(0, (state.videoDuration || 0) - dur)
+    );
+    const audioFile = state.audioFile || (await makeSilentWav(dur));
+    const audioStart = state.audioFromVideo
+      ? start
+      : clamp(Number(el.trimStart.value) || 0, 0, Math.max(0, audioDuration - dur));
+    return window.WAAS_TRANSCODE.buildVideo({
+      visualFile: state.visualFile,
+      visualKind: state.visualKind,
+      audioFile,
+      start,
+      audioStart,
+      dur,
+      onStatus: (msg) => setStatus(msg),
+    });
+  }
+
   el.createBtn.addEventListener("click", async () => {
     if (state.busy || !state.capable || !state.visualFile) return;
     state.busy = true;
     el.createBtn.disabled = true;
     clearResult();
     state.statusKind = "";
-    progress("Building your sticker…", 0.02);
+    progress("Building your video and sticker…", 0.02);
     const usedVideoAudio = !state.audioFile && state.visualKind === "video";
-    // Keep the status honest even if the engine stops reporting progress.
+    const baseName = (el.packName.value.trim() || "whatsapp-audio-sticker")
+      .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "sticker";
     const watchdog = setInterval(() => {
       if (state.busy && state.statusKind !== "error" && state.statusKind !== "ok") {
-        setStatus("Still building your sticker — this can take a few seconds…");
+        setStatus("Still building your video — this can take a few seconds…");
       }
     }, 6000);
+
+    let result = null;
+    let stickerError = null;
+    let mp4File = null;
+    let mp4Error = null;
     try {
-      let result;
+      // 1. Sticker files (WebP + paired Opus) — keep these even if the MP4 step has problems.
       try {
         result = await withTimeout(engine.convert(await buildParams(false)), 120000, null);
         if (!result) throw new Error("Encoding took too long. Try a shorter clip.");
       } catch (err) {
-        if (!usedVideoAudio) throw err;
-        setStatus("Video had no usable sound — retrying with a silent track…");
-        progress("Using silent track…", 0.05);
-        result = await withTimeout(engine.convert(await buildParams(true)), 120000, null);
-        if (!result) throw new Error("Encoding took too long. Try a shorter clip.");
+        if (!usedVideoAudio) {
+          stickerError = err;
+        } else {
+          setStatus("Video had no usable sound — retrying with a silent track…");
+          progress("Using silent track…", 0.05);
+          try {
+            result = await withTimeout(engine.convert(await buildParams(true)), 120000, null);
+            if (!result) throw new Error("Encoding took too long. Try a shorter clip.");
+          } catch (err2) {
+            stickerError = err2;
+          }
+        }
       }
-      const webpUrl = URL.createObjectURL(result.webp);
-      const oggUrl = URL.createObjectURL(result.ogg);
-      state.resultUrls.push(webpUrl, oggUrl);
-      el.resultImage.src = webpUrl;
-      el.resultAudio.src = oggUrl;
-      const baseName = (el.packName.value.trim() || "whatsapp-audio-sticker")
-        .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "sticker";
-      el.downloadWebp.href = webpUrl;
-      el.downloadWebp.download = `${baseName}.webp`;
-      el.downloadOgg.href = oggUrl;
-      el.downloadOgg.download = `${baseName}.ogg`;
-      const info = result.info || {};
-      el.resultSummary.textContent =
-        `${info.isAnimated ? "Animated" : "Still"} ${info.side || 512}×${info.side || 512} sticker WebP · ${fmtBytes(info.webpBytes || 0)} · ` +
-        `${fmtBytes(info.oggBytes || 0)} paired Opus sound · ${fmtTime(info.audioSeconds || info.duration || 0)}`;
+
+      // 2. The main deliverable: one MP4 with the whole clip and audio mixed in.
+      try {
+        setStatus("Building video with sound for WhatsApp…");
+        mp4File = await withTimeout(buildWhatsAppVideo(), 180000, null);
+        if (!mp4File) throw new Error("Video encoding took too long.");
+      } catch (err) {
+        mp4Error = err;
+      }
+
+      if (!result && !mp4File) throw stickerError || mp4Error || new Error("Could not create your sticker.");
+
+      if (result) {
+        const webpUrl = URL.createObjectURL(result.webp);
+        const oggUrl = URL.createObjectURL(result.ogg);
+        state.resultUrls.push(webpUrl, oggUrl);
+        el.resultImage.src = webpUrl;
+        el.resultImage.hidden = false;
+        el.resultAudio.src = oggUrl;
+        el.resultAudio.hidden = false;
+        el.downloadWebp.href = webpUrl;
+        el.downloadWebp.download = `${baseName}.webp`;
+        el.downloadOgg.href = oggUrl;
+        el.downloadOgg.download = `${baseName}.ogg`;
+      }
+
+      if (mp4File) {
+        const mp4Url = URL.createObjectURL(mp4File);
+        state.resultUrls.push(mp4Url);
+        el.resultVideo.src = mp4Url;
+        el.resultVideo.hidden = false;
+        el.downloadMp4.href = mp4Url;
+        el.downloadMp4.download = `${baseName}.mp4`;
+      }
+
+      const parts = [];
+      if (mp4File) parts.push(`MP4 ${fmtBytes(mp4File.size)}`);
+      if (result) {
+        const info = result.info || {};
+        parts.push(
+          `${info.isAnimated ? "Animated" : "Still"} ${info.side || 512}×${info.side || 512} sticker WebP ` +
+            `${fmtBytes(info.webpBytes || 0)} · ${fmtBytes(info.oggBytes || 0)} Opus sound`
+        );
+      }
+      el.resultSummary.textContent = parts.join(" · ");
       el.result.hidden = false;
-      setStatus("Sticker ready.", "ok");
+
+      if (mp4File) setStatus("Video with sound ready — send the .mp4 directly in WhatsApp.", "ok");
+      else if (result) {
+        setStatus(
+          `Sticker files ready, but MP4 video failed: ${mp4Error && mp4Error.message ? mp4Error.message : "unknown error"}`,
+          "error"
+        );
+      }
       el.result.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (err) {
       console.error(err);

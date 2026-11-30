@@ -235,6 +235,10 @@ input[type="range"] { width: 100%; accent-color: var(--green); }
   width: 200px; height: 200px; object-fit: contain; border-radius: 18px;
   background: #050a0d; border: 1px solid var(--line); image-rendering: auto;
 }
+.result-preview video {
+  width: 240px; max-height: 300px; object-fit: contain; border-radius: 18px;
+  background: #050a0d; border: 1px solid var(--line);
+}
 .result-side h4 { margin: 0 0 8px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .download-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
 .send-steps { margin: 0 0 14px; padding-left: 20px; color: var(--muted); font-size: 13px; }

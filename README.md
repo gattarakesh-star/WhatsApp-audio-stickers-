@@ -1,6 +1,6 @@
 # WhatsApp Audio Sticker Studio
 
-A free, privacy-first website that converts an uploaded sound + picture (or short video/GIF) into WhatsApp-ready **audio sticker files**. Everything runs in the browser; no file is uploaded to a server. Videos the browser cannot decode (MKV, HEVC, AV1, AVI, etc.) are converted locally with ffmpeg.wasm on demand.
+A free, privacy-first website that turns a sound + picture, clip or GIF into a **single MP4 with audio that can be sent directly in WhatsApp**, plus optional WhatsApp sticker files. Everything runs in the browser; no file is uploaded to a server. Videos the browser cannot decode (MKV, HEVC, AV1, AVI, etc.) are converted locally with ffmpeg.wasm on demand.
 
 Live format output:
 

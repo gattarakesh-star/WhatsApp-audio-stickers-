@@ -231,7 +231,7 @@
                     <option value="16">16 kbps</option>
                   </select>
                 </div>
-                <label class="check"><input id="still" type="checkbox" checked /> Use a still frame (video only)</label>
+                <label class="check"><input id="still" type="checkbox" /> Use a still frame (video only)</label>
                 <label class="check"><input id="fast-mode" type="checkbox" checked /> Fast encode (recommended)</label>
               </details>
             </div>
@@ -272,27 +272,29 @@
               <div class="progress" id="progress-wrap" hidden><div id="progress-bar"></div></div>
 
               <div class="card result" id="result" hidden>
-                <div class="step-head"><span class="step-num done">✓</span><div><h3>Your sticker is ready</h3><p id="result-summary"></p></div></div>
+                <div class="step-head"><span class="step-num done">✓</span><div><h3>Your video sticker is ready</h3><p id="result-summary"></p></div></div>
                 <div class="result-grid">
                   <div class="result-preview">
+                    <video id="result-video" controls playsinline hidden></video>
                     <img id="result-image" alt="Generated WhatsApp audio sticker preview" />
                     <audio id="result-audio" controls></audio>
                   </div>
                   <div class="result-side">
-                    <h4>Download</h4>
+                    <h4>Send directly in WhatsApp</h4>
+                    <a class="btn primary wide" id="download-mp4" download="sticker-video.mp4">⬇ Video with sound (.mp4)</a>
+                    <p class="micro">This MP4 contains the whole clip with audio mixed in. Download it and attach it in WhatsApp like a normal video — it plays with sound.</p>
+                    <h4>Sticker files (advanced)</h4>
                     <div class="download-row">
-                      <a class="btn primary" id="download-webp" download="sticker.webp">⬇ Sticker (.webp)</a>
+                      <a class="btn ghost" id="download-webp" download="sticker.webp">⬇ Sticker (.webp)</a>
                       <a class="btn ghost" id="download-ogg" download="sticker.ogg">⬇ Sound (.ogg)</a>
                     </div>
-                    <p class="micro"><strong>The .webp file is the sticker.</strong> The .ogg is its paired sound — keep both together.</p>
-                    <h4>How to send it</h4>
+                    <p class="micro">The .webp is the WhatsApp sticker file; the .ogg is its paired sound. Keep both together if you import the sticker.</p>
+                    <h4>How to send the MP4</h4>
                     <ol class="send-steps">
-                      <li>Save both files to your phone.</li>
-                      <li>Import/open the <strong>.webp</strong> as a sticker, then tap <strong>★ Add to Favourites</strong>.</li>
-                      <li>Send or play the <strong>.ogg</strong> with it — the sticker contains its sound hash.</li>
-                      <li>Tap the sticker in chat to hear the paired audio.</li>
+                      <li>Download the <strong>.mp4</strong> above.</li>
+                      <li>Open WhatsApp and attach it like a normal video.</li>
+                      <li>It plays with sound automatically — no pairing needed.</li>
                     </ol>
-                    <p class="micro">Direct sending inside WhatsApp needs a companion extension; this site produces the same sticker files.</p>
                     <button type="button" class="btn tiny ghost" id="reset-btn">Make another</button>
                   </div>
                 </div>
