@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Free, private WhatsApp audio sticker maker. Upload audio, a photo or a short video and generate WhatsApp-ready WebP + Ogg/Opus stickers in your browser." />
+  <meta name="theme-color" content="#00a884" />
+  <title>WhatsApp Audio Sticker Studio</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="WhatsApp Audio Sticker Studio home">
+        <span class="brand-mark" aria-hidden="true">🔊</span>
+        <span>Audio Sticker <strong>Studio</strong></span>
+      </a>
+      <nav class="nav" aria-label="Main navigation">
+        <a href="#studio">Studio</a>
+        <a href="#how">How it works</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero wrap">
+      <div class="hero-copy">
+        <span class="eyebrow">Free · No sign-up · No uploads</span>
+        <h1>Make real WhatsApp <span class="accent">audio stickers</span>.</h1>
+        <p class="lede">Turn a voice note, MP3, photo or short video into a tap-to-play sound sticker. Everything is encoded locally in your browser — your files never touch a server.</p>
+        <div class="hero-actions">
+          <a class="btn primary" href="#studio">Open the studio <span aria-hidden="true">↓</span></a>
+          <a class="btn ghost" href="#how">See how it works</a>
+        </div>
+        <ul class="hero-points">
+          <li><span aria-hidden="true">✓</span> 512×512 WebP sticker</li>
+          <li><span aria-hidden="true">✓</span> 48 kHz Opus audio</li>
+          <li><span aria-hidden="true">✓</span> Under the 1 MB limit</li>
+        </ul>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="phone">
+          <div class="phone-notch"></div>
+          <div class="bubble sticker-bubble">
+            <div class="fake-sticker">😂</div>
+            <div class="fake-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="bubble me">send this 🔊</div>
+        </div>
+      </div>
+    </section>
+
+    <div id="capability" class="wrap capability" hidden role="status">
+      <strong>Heads up:</strong> <span id="capability-text"></span>
+    </div>
+
+    <section id="studio" class="studio wrap">
+      <div class="section-heading">
+        <h2>Sticker studio</h2>
+        <p>Three quick steps. Nothing leaves this device.</p>
+      </div>
+
+      <div class="studio-grid">
+        <!-- SOURCES -->
+        <div class="card sources">
+          <div class="step-head"><span class="step-num">1</span><div><h3>Choose your media</h3><p>Add a sound and a picture. Video works too.</p></div></div>
+
+          <div class="field">
+            <label class="field-label" for="visual-input">Visual <span class="hint">image, GIF or video</span></label>
+            <label class="dropzone" id="visual-drop" for="visual-input">
+              <input id="visual-input" type="file" accept="image/*,video/*,.gif,.webp,.png,.jpg,.jpeg,.mp4,.webm,.mov,.mkv" hidden />
+              <span class="dz-icon" aria-hidden="true">🖼️</span>
+              <span class="dz-title" id="visual-name">Drop an image or video here</span>
+              <span class="dz-sub" id="visual-meta">or click to browse · GIF, MP4, WebM, JPG, PNG</span>
+            </label>
+            <div class="preview-row">
+              <div class="preview-box"><img id="visual-preview" alt="Visual preview" hidden /></div>
+              <button type="button" class="btn tiny ghost" id="gradient-btn">No picture? Use a gradient cover</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="audio-input">Sound <span class="hint">voice note, MP3 or from your video</span></label>
+            <label class="dropzone" id="audio-drop" for="audio-input">
+              <input id="audio-input" type="file" accept="audio/*,video/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac,.mp4,.webm,.mov" hidden />
+              <span class="dz-icon" aria-hidden="true">🎵</span>
+              <span class="dz-title" id="audio-name">Drop an audio file here</span>
+              <span class="dz-sub" id="audio-meta">or click to browse · MP3, WAV, M4A, OGG, FLAC</span>
+            </label>
+            <audio id="audio-preview" controls hidden></audio>
+          </div>
+
+          <div class="field" id="trim-field">
+            <label class="field-label" for="trim-start">Trim <span class="hint">up to 10 seconds</span></label>
+            <div class="range-row">
+              <label for="trim-start">Start</label>
+              <input id="trim-start" type="range" min="0" max="10" step="0.1" value="0" disabled />
+              <output id="trim-start-out" for="trim-start">0.0s</output>
+            </div>
+            <div class="range-row">
+              <label for="trim-length">Length</label>
+              <input id="trim-length" type="range" min="0.4" max="10" step="0.1" value="4" disabled />
+              <output id="trim-length-out" for="trim-length">4.0s</output>
+            </div>
+            <p class="micro" id="trim-note">Upload a sound to enable trimming.</p>
+          </div>
+        </div>
+
+        <!-- OPTIONS -->
+        <div class="card options">
+          <div class="step-head"><span class="step-num">2</span><div><h3>Make it yours</h3><p>Styling and pack metadata.</p></div></div>
+
+          <div class="field-grid">
+            <div class="field">
+              <label class="field-label" for="fit-mode">Framing</label>
+              <select id="fit-mode">
+                <option value="fit">Fit (no cropping)</option>
+                <option value="crop">Crop to fill</option>
+                <option value="blur">Blur backdrop</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="corner">Shape</label>
+              <select id="corner">
+                <option value="square">Square</option>
+                <option value="rounded">Rounded</option>
+                <option value="circle">Circle</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field-grid">
+            <div class="field">
+              <label class="field-label" for="pack-name">Pack name</label>
+              <input id="pack-name" type="text" maxlength="80" placeholder="My sound pack" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="author">Author</label>
+              <input id="author" type="text" maxlength="80" placeholder="Your name" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="emoji">Emoji <span class="hint">up to 3</span></label>
+            <input id="emoji" type="text" maxlength="24" value="🔊" />
+          </div>
+
+          <details class="advanced">
+            <summary>Advanced audio &amp; quality</summary>
+            <div class="field-grid">
+              <div class="field">
+                <label class="field-label" for="gain">Volume <output id="gain-out">100%</output></label>
+                <input id="gain" type="range" min="50" max="250" step="5" value="100" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="bitrate">Opus bitrate</label>
+                <select id="bitrate">
+                  <option value="0">Auto (recommended)</option>
+                  <option value="48">48 kbps</option>
+                  <option value="32">32 kbps</option>
+                  <option value="24">24 kbps</option>
+                  <option value="16">16 kbps</option>
+                </select>
+              </div>
+            </div>
+            <label class="check"><input id="normalize" type="checkbox" checked /> Auto-normalize volume</label>
+            <label class="check"><input id="fade" type="checkbox" checked /> Anti-click edge fade</label>
+            <label class="check"><input id="still" type="checkbox" /> Use a still frame (video only)</label>
+          </details>
+
+          <button type="button" id="create-btn" class="btn primary wide" disabled>Create audio sticker</button>
+          <p class="micro center" id="status" aria-live="polite">Add a sound to get started.</p>
+          <div class="progress" id="progress-wrap" hidden><div id="progress-bar"></div></div>
+        </div>
+      </div>
+
+      <!-- RESULT -->
+      <div class="card result" id="result" hidden>
+        <div class="step-head"><span class="step-num done">✓</span><div><h3>Your sticker is ready</h3><p id="result-summary"></p></div></div>
+        <div class="result-grid">
+          <div class="result-preview">
+            <img id="result-image" alt="Generated WhatsApp audio sticker preview" />
+            <audio id="result-audio" controls></audio>
+          </div>
+          <div class="result-side">
+            <h4>Download</h4>
+            <div class="download-row">
+              <a class="btn primary" id="download-webp" download="sticker.webp">⬇ Sticker (.webp)</a>
+              <a class="btn ghost" id="download-ogg" download="sticker.ogg">⬇ Sound (.ogg)</a>
+            </div>
+            <h4>How to send it</h4>
+            <ol class="send-steps">
+              <li>Save both files to your phone.</li>
+              <li>In WhatsApp, open <strong>Message Yourself</strong> (or any chat).</li>
+              <li>Send the <strong>.webp</strong> as a sticker (use a sticker app or WhatsApp's sticker importer), then play the sound file.</li>
+              <li>Tap the sticker in chat to hear the audio, then <strong>★ Add to Favourites</strong>.</li>
+            </ol>
+            <p class="micro">Direct one-click sending inside WhatsApp requires the companion browser extension; this website produces the same sticker files for manual import.</p>
+            <button type="button" class="btn tiny ghost" id="reset-btn">Make another</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="how" class="how wrap">
+      <div class="section-heading"><h2>How it works</h2><p>The same format WhatsApp uses, generated in your browser.</p></div>
+      <div class="steps">
+        <article><span>01</span><h3>Pick your clip</h3><p>Upload a voice note, song, sound effect, photo, GIF or a short video. Or use a gradient cover if you only have audio.</p></article>
+        <article><span>02</span><h3>Trim &amp; style</h3><p>Choose the exact 0.4–10 second moment, frame it square, add pack name, author and emoji.</p></article>
+        <article><span>03</span><h3>Get two files</h3><p>A 512×512 WebP sticker with embedded sound metadata, plus an Ogg/Opus audio file under 1 MB.</p></article>
+      </div>
+    </section>
+
+    <section id="faq" class="faq wrap">
+      <div class="section-heading"><h2>FAQ</h2><p>Quick answers before you create.</p></div>
+      <div class="faq-list">
+        <details><summary>Do my files get uploaded anywhere?</summary><p>No. Decoding, trimming and encoding all happen in your browser using WebCodecs and Web Audio. Nothing is sent to Vercel or any other server.</p></details>
+        <details><summary>Which browsers work?</summary><p>Chrome, Edge, Brave or another Chromium browser with WebCodecs and OffscreenCanvas support. Safari and Firefox may not support the Opus encoder used here.</p></details>
+        <details><summary>Why do I get two files?</summary><p>WhatsApp sound stickers are a WebP sticker linked to a separate Opus audio payload. The sticker's metadata contains the SHA-256 of the audio so WhatsApp can pair them.</p></details>
+        <details><summary>How long can the sound be?</summary><p>This studio limits clips to 10 seconds for the best sticker experience. The audio encoder automatically lowers bitrate to stay under WhatsApp's 1 MB limit.</p></details>
+        <details><summary>Can I send it directly from this site?</summary><p>Not inside WhatsApp Web — that needs a browser extension with WhatsApp's internal APIs. This site gives you the sticker files to import and play manually.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">Independent, unofficial tool — not affiliated with WhatsApp or Meta. Only clip audio you have permission to share.</div>
+  </footer>
+
+  <script src="./vendor/waas-convert.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

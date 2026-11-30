@@ -1,0 +1,474 @@
+/* WhatsApp Audio Sticker Studio — UI orchestration.
+ * All media processing is delegated to window.WAAS (vendor/waas-convert.js). */
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const engine = window.WAAS;
+
+  const el = {
+    capability: $("capability"),
+    capabilityText: $("capability-text"),
+    visualInput: $("visual-input"),
+    visualDrop: $("visual-drop"),
+    visualName: $("visual-name"),
+    visualMeta: $("visual-meta"),
+    visualPreview: $("visual-preview"),
+    gradientBtn: $("gradient-btn"),
+    audioInput: $("audio-input"),
+    audioDrop: $("audio-drop"),
+    audioName: $("audio-name"),
+    audioMeta: $("audio-meta"),
+    audioPreview: $("audio-preview"),
+    trimStart: $("trim-start"),
+    trimLength: $("trim-length"),
+    trimStartOut: $("trim-start-out"),
+    trimLengthOut: $("trim-length-out"),
+    trimNote: $("trim-note"),
+    fitMode: $("fit-mode"),
+    corner: $("corner"),
+    packName: $("pack-name"),
+    author: $("author"),
+    emoji: $("emoji"),
+    gain: $("gain"),
+    gainOut: $("gain-out"),
+    bitrate: $("bitrate"),
+    normalize: $("normalize"),
+    fade: $("fade"),
+    still: $("still"),
+    createBtn: $("create-btn"),
+    status: $("status"),
+    progressWrap: $("progress-wrap"),
+    progressBar: $("progress-bar"),
+    result: $("result"),
+    resultSummary: $("result-summary"),
+    resultImage: $("result-image"),
+    resultAudio: $("result-audio"),
+    downloadWebp: $("download-webp"),
+    downloadOgg: $("download-ogg"),
+    resetBtn: $("reset-btn"),
+  };
+
+  const state = {
+    visualFile: null,
+    visualKind: null,
+    visualDuration: 0,
+    visualUrl: null,
+    audioFile: null,
+    audioInfo: null,
+    audioUrl: null,
+    resultUrls: [],
+    busy: false,
+    capable: false,
+  };
+
+  const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+  const fmtTime = (s) => `${(Number(s) || 0).toFixed(1)}s`;
+  const fmtBytes = (n) => (n < 1000 ? `${n} B` : n < 1e6 ? `${(n / 1000).toFixed(0)} KB` : `${(n / 1e6).toFixed(1)} MB`);
+
+  function setStatus(msg, kind = "") {
+    el.status.textContent = msg;
+    el.status.style.color = kind === "error" ? "#ff9b9b" : kind === "ok" ? "#63e6be" : "";
+  }
+
+  function progress(label, frac) {
+    el.progressWrap.hidden = false;
+    el.progressBar.style.width = `${clamp(frac || 0, 0, 1) * 100}%`;
+    if (label) setStatus(label);
+  }
+
+  function hideProgress() {
+    el.progressWrap.hidden = true;
+    el.progressBar.style.width = "0%";
+  }
+
+  function revoke(url) {
+    if (url) URL.revokeObjectURL(url);
+  }
+
+  function clearResult() {
+    for (const url of state.resultUrls) revoke(url);
+    state.resultUrls = [];
+    el.result.hidden = true;
+    el.resultImage.removeAttribute("src");
+    el.resultAudio.removeAttribute("src");
+  }
+
+  function setDrop(drop, name, meta, kind) {
+    drop.classList.toggle("loaded", kind === "loaded");
+    drop.classList.toggle("error", kind === "error");
+    if (name != null) name.textContent = name;
+    if (meta != null) meta.textContent = meta;
+  }
+
+  function updateCreateButton() {
+    const ready = !!state.audioFile && !!state.visualFile && !!state.visualKind && state.capable && !state.busy;
+    el.createBtn.disabled = !ready;
+    if (state.busy) return;
+    if (!state.capable) setStatus("This browser is missing the codecs needed to create stickers.");
+    else if (!state.audioFile) setStatus("Add a sound to get started.");
+    else if (!state.visualFile) setStatus("Add a picture, video, or generate a gradient cover.");
+    else setStatus("Ready to create.");
+  }
+
+  async function checkCapabilities() {
+    if (!engine || typeof engine.capabilities !== "function") {
+      state.capable = false;
+      el.capability.hidden = false;
+      el.capabilityText.textContent = "The encoding engine did not load. Try reloading the page.";
+      return;
+    }
+    let caps = {};
+    try {
+      caps = await engine.capabilities();
+    } catch (err) {
+      caps = { error: err.message };
+    }
+    const ok = caps.webCodecsAudio === true && caps.opus === true && caps.webpEncode === "image/webp";
+    state.capable = !!ok;
+    if (!ok) {
+      el.capability.hidden = false;
+      el.capabilityText.textContent =
+        "Opus/WebP encoding is not available here. Use a recent Chrome, Edge or Brave browser on desktop. " +
+        (caps.error ? `Details: ${caps.error}` : "");
+    }
+    updateCreateButton();
+  }
+
+  function setVisualPreview(file, dataUrl) {
+    revoke(state.visualUrl);
+    state.visualUrl = dataUrl ? null : URL.createObjectURL(file);
+    el.visualPreview.src = dataUrl || state.visualUrl;
+    el.visualPreview.hidden = false;
+  }
+
+  function videoThumbnail(file) {
+    return new Promise((resolve) => {
+      const video = document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = "auto";
+      const url = URL.createObjectURL(file);
+      let done = false;
+      const finish = (value) => {
+        if (done) return;
+        done = true;
+        revoke(url);
+        video.removeAttribute("src");
+        video.load();
+        resolve(value);
+      };
+      const timer = setTimeout(() => finish(null), 8000);
+      video.onloadeddata = () => {
+        try {
+          video.currentTime = Math.min(0.12, Math.max(0, (video.duration || 1) / 3));
+        } catch (err) {
+          clearTimeout(timer);
+          finish(null);
+        }
+      };
+      video.onseeked = () => {
+        clearTimeout(timer);
+        try {
+          const canvas = document.createElement("canvas");
+          const scale = Math.min(1, 512 / Math.max(video.videoWidth || 1, video.videoHeight || 1));
+          canvas.width = Math.max(1, Math.round((video.videoWidth || 512) * scale));
+          canvas.height = Math.max(1, Math.round((video.videoHeight || 512) * scale));
+          canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+          finish(canvas.toDataURL("image/webp", 0.7));
+        } catch (err) {
+          finish(null);
+        }
+      };
+      video.onerror = () => {
+        clearTimeout(timer);
+        finish(null);
+      };
+      video.src = url;
+    });
+  }
+
+  async function handleVisualFile(file) {
+    if (!file) return;
+    clearResult();
+
+    // Be forgiving: a sound dropped into the visual box is routed to the audio box.
+    if (engine.isAudioFile(file)) {
+      await handleAudioFile(file);
+      return;
+    }
+
+    setStatus("Reading visual…");
+    try {
+      let kind = null;
+      let meta = `${fmtBytes(file.size)}`;
+      let dataUrl = null;
+      let duration = 0;
+
+      if (engine.isAnimationFile(file)) {
+        const probe = await engine.probeAnimation(file);
+        if (probe.animated) {
+          kind = "gif";
+          duration = probe.duration || 0;
+          meta = `Animated · ${duration ? fmtTime(duration) + " · " : ""}${fmtBytes(file.size)}`;
+        } else {
+          kind = "image";
+        }
+      } else if (engine.isImageFile(file) || (file.type || "").startsWith("image/")) {
+        kind = "image";
+      } else if (engine.isVideoFile(file) || (file.type || "").startsWith("video/")) {
+        const probe = await engine.probeVideo(file);
+        kind = "video";
+        duration = probe.duration || 0;
+        dataUrl = await videoThumbnail(file);
+        meta = `Video · ${fmtTime(duration)} · ${fmtBytes(file.size)}`;
+      }
+
+      if (!kind) throw new Error("Unsupported file. Use an image, GIF, or video.");
+
+      state.visualFile = file;
+      state.visualKind = kind;
+      state.visualDuration = duration;
+      if (kind === "image") dataUrl = URL.createObjectURL(file);
+      setVisualPreview(file, dataUrl);
+      setDrop(el.visualDrop, file.name, meta, "loaded");
+      updateCreateButton();
+    } catch (err) {
+      setDrop(el.visualDrop, "Could not read that file", err.message, "error");
+      setStatus(err.message, "error");
+    }
+  }
+
+  async function makeGradientCover() {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 512;
+    const ctx = canvas.getContext("2d");
+    const gradient = ctx.createLinearGradient(0, 0, 512, 512);
+    gradient.addColorStop(0, "#00a884");
+    gradient.addColorStop(0.55, "#076c5c");
+    gradient.addColorStop(1, "#063d33");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.globalAlpha = 0.12;
+    ctx.fillStyle = "#ffffff";
+    for (const [x, y, r] of [[90, 110, 150], [430, 400, 190], [380, 70, 70]]) {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 0.95;
+    ctx.font = "220px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText((el.emoji.value.trim() || "🔊").slice(0, 8), 256, 262);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) throw new Error("Could not create a cover image.");
+    return { file: new File([blob], "gradient-cover.png", { type: "image/png" }), dataUrl: canvas.toDataURL("image/png") };
+  }
+
+  el.gradientBtn.addEventListener("click", async () => {
+    clearResult();
+    try {
+      const cover = await makeGradientCover();
+      state.visualFile = cover.file;
+      state.visualKind = "image";
+      state.visualDuration = 0;
+      setVisualPreview(cover.file, cover.dataUrl);
+      setDrop(el.visualDrop, "Gradient cover", "Generated locally · no upload needed", "loaded");
+      updateCreateButton();
+    } catch (err) {
+      setStatus(err.message, "error");
+    }
+  });
+
+  async function handleAudioFile(file) {
+    if (!file) return;
+    clearResult();
+    setStatus("Decoding sound…");
+    try {
+      const info = await engine.probeAudio(file);
+      state.audioFile = file;
+      state.audioInfo = info;
+      revoke(state.audioUrl);
+      state.audioUrl = URL.createObjectURL(file);
+      el.audioPreview.src = state.audioUrl;
+      el.audioPreview.hidden = false;
+      const max = Math.min(10, Math.floor((info.duration || 0) * 10) / 10);
+      el.trimStart.max = String(Math.max(0.4, max));
+      el.trimLength.max = String(Math.max(0.4, max));
+      el.trimStart.value = "0";
+      el.trimLength.value = String(clamp(4, 0.4, max));
+      el.trimStart.disabled = el.trimLength.disabled = max <= 0;
+      syncTrim();
+      const bits = [
+        `${fmtTime(info.duration)}`,
+        info.channels === 1 ? "Mono" : "Stereo",
+        fmtBytes(file.size),
+        info.hasAudio === false ? "appears silent" : null,
+      ].filter(Boolean);
+      setDrop(el.audioDrop, file.name, bits.join(" · "), "loaded");
+      el.trimNote.textContent = `Clip up to ${fmtTime(max)}. Drag the handles to pick the best moment.`;
+      updateCreateButton();
+    } catch (err) {
+      setDrop(el.audioDrop, "Could not decode that sound", err.message, "error");
+      setStatus(err.message, "error");
+    }
+  }
+
+  function syncTrim() {
+    el.trimStartOut.value = fmtTime(el.trimStart.value);
+    el.trimLengthOut.value = fmtTime(el.trimLength.value);
+    el.trimStartOut.textContent = fmtTime(el.trimStart.value);
+    el.trimLengthOut.textContent = fmtTime(el.trimLength.value);
+  }
+
+  el.trimStart.addEventListener("input", () => {
+    const maxLen = Math.max(0.4, Number(el.trimStart.max) - Number(el.trimStart.value));
+    el.trimLength.max = String(maxLen);
+    if (Number(el.trimLength.value) > maxLen) el.trimLength.value = String(maxLen);
+    syncTrim();
+  });
+  el.trimLength.addEventListener("input", () => {
+    const maxStart = Math.max(0, Number(el.trimStart.max) - Number(el.trimLength.value));
+    el.trimStart.max = String(Math.max(0.4, Number(el.trimStart.max)));
+    if (Number(el.trimStart.value) > maxStart) el.trimStart.value = String(maxStart);
+    syncTrim();
+  });
+  el.gain.addEventListener("input", () => {
+    el.gainOut.value = `${el.gain.value}%`;
+    el.gainOut.textContent = `${el.gain.value}%`;
+  });
+
+  function wireDrop(input, drop, handler) {
+    input.addEventListener("change", () => {
+      handler(input.files && input.files[0]);
+      input.value = "";
+    });
+    for (const type of ["dragenter", "dragover"]) {
+      drop.addEventListener(type, (ev) => {
+        ev.preventDefault();
+        drop.classList.add("drag");
+      });
+    }
+    for (const type of ["dragleave", "drop"]) {
+      drop.addEventListener(type, (ev) => {
+        ev.preventDefault();
+        drop.classList.remove("drag");
+      });
+    }
+    drop.addEventListener("drop", (ev) => handler(ev.dataTransfer && ev.dataTransfer.files[0]));
+  }
+
+  wireDrop(el.visualInput, el.visualDrop, handleVisualFile);
+  wireDrop(el.audioInput, el.audioDrop, handleAudioFile);
+
+  async function dataUrlToFile(dataUrl, name, type) {
+    const blob = await (await fetch(dataUrl)).blob();
+    return new File([blob], name, { type });
+  }
+
+  async function buildParams() {
+    const audioDuration = state.audioInfo && state.audioInfo.duration ? state.audioInfo.duration : 10;
+    const dur = Math.min(audioDuration, clamp(Number(el.trimLength.value) || 4, 0.1, 10));
+    const audio = {
+      file: state.audioFile,
+      start: clamp(Number(el.trimStart.value) || 0, 0, Math.max(0, audioDuration - dur)),
+      dur,
+    };
+    let visualFile = state.visualFile;
+    let visualKind = state.visualKind;
+
+    // The engine's "still" mode applies to image sources, so freeze a video's first frame first.
+    if (el.still.checked && visualKind === "video") {
+      const frame = await videoThumbnail(visualFile);
+      if (frame) {
+        visualFile = await dataUrlToFile(frame, "still-frame.webp", "image/webp");
+        visualKind = "image";
+      }
+    }
+
+    let visual;
+    if (visualKind === "image") {
+      visual = { kind: "image", file: visualFile };
+    } else if (visualKind === "gif") {
+      visual = { kind: "gif", file: visualFile, start: 0, dur: audio.dur };
+    } else {
+      const sameSource = visualFile === state.audioFile;
+      visual = {
+        kind: "video",
+        file: visualFile,
+        start: sameSource ? audio.start : 0,
+        dur: audio.dur,
+      };
+    }
+    return {
+      visual,
+      audio,
+      fit: "loop",
+      mode: el.fitMode.value,
+      corner: el.corner.value,
+      still: visualKind === "image",
+      packName: el.packName.value.trim(),
+      publisher: el.author.value.trim(),
+      emojis: engine.parseEmojis ? engine.parseEmojis(el.emoji.value) : [el.emoji.value.trim() || "🔊"],
+      audioOpts: {
+        gain: Number(el.gain.value) / 100,
+        normalize: el.normalize.checked,
+        fadeMs: el.fade.checked ? 8 : 0,
+        targetKbps: Number(el.bitrate.value) || 0,
+      },
+      onProgress: (label, frac) => progress(label, frac),
+    };
+  }
+
+  el.createBtn.addEventListener("click", async () => {
+    if (state.busy || !state.capable || !state.audioFile || !state.visualFile) return;
+    state.busy = true;
+    el.createBtn.disabled = true;
+    clearResult();
+    progress("Preparing…", 0);
+    try {
+      const result = await engine.convert(await buildParams());
+      const webpUrl = URL.createObjectURL(result.webp);
+      const oggUrl = URL.createObjectURL(result.ogg);
+      state.resultUrls.push(webpUrl, oggUrl);
+      el.resultImage.src = webpUrl;
+      el.resultAudio.src = oggUrl;
+      const baseName = (el.packName.value.trim() || "whatsapp-audio-sticker")
+        .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "sticker";
+      el.downloadWebp.href = webpUrl;
+      el.downloadWebp.download = `${baseName}.webp`;
+      el.downloadOgg.href = oggUrl;
+      el.downloadOgg.download = `${baseName}.ogg`;
+      const info = result.info || {};
+      el.resultSummary.textContent =
+        `${info.side || 512}×${info.side || 512} WebP · ${fmtBytes(info.webpBytes || 0)} · ` +
+        `${fmtBytes(info.oggBytes || 0)} Opus audio · ${fmtTime(info.audioSeconds || info.duration || 0)}`;
+      el.result.hidden = false;
+      setStatus("Sticker ready.", "ok");
+      el.result.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (err) {
+      console.error(err);
+      setStatus(err && err.message ? err.message : "Something went wrong while encoding.", "error");
+    } finally {
+      state.busy = false;
+      hideProgress();
+      updateCreateButton();
+    }
+  });
+
+  el.resetBtn.addEventListener("click", () => {
+    clearResult();
+    setStatus("Ready to create.");
+    document.getElementById("studio").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  window.addEventListener("beforeunload", () => {
+    revoke(state.visualUrl);
+    revoke(state.audioUrl);
+    for (const url of state.resultUrls) revoke(url);
+  });
+
+  syncTrim();
+  checkCapabilities();
+})();
