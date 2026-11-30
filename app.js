@@ -1143,8 +1143,8 @@
       el.downloadOgg.download = `${baseName}.ogg`;
       const info = result.info || {};
       el.resultSummary.textContent =
-        `${info.side || 512}×${info.side || 512} WebP · ${fmtBytes(info.webpBytes || 0)} · ` +
-        `${fmtBytes(info.oggBytes || 0)} Opus audio · ${fmtTime(info.audioSeconds || info.duration || 0)}`;
+        `${info.isAnimated ? "Animated" : "Still"} ${info.side || 512}×${info.side || 512} sticker WebP · ${fmtBytes(info.webpBytes || 0)} · ` +
+        `${fmtBytes(info.oggBytes || 0)} paired Opus sound · ${fmtTime(info.audioSeconds || info.duration || 0)}`;
       el.result.hidden = false;
       setStatus("Sticker ready.", "ok");
       el.result.scrollIntoView({ behavior: "smooth", block: "start" });

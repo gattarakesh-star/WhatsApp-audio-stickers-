@@ -231,7 +231,7 @@
                     <option value="16">16 kbps</option>
                   </select>
                 </div>
-                <label class="check"><input id="still" type="checkbox" /> Use a still frame (video only)</label>
+                <label class="check"><input id="still" type="checkbox" checked /> Use a still frame (video only)</label>
                 <label class="check"><input id="fast-mode" type="checkbox" checked /> Fast encode (recommended)</label>
               </details>
             </div>
@@ -284,14 +284,15 @@
                       <a class="btn primary" id="download-webp" download="sticker.webp">⬇ Sticker (.webp)</a>
                       <a class="btn ghost" id="download-ogg" download="sticker.ogg">⬇ Sound (.ogg)</a>
                     </div>
+                    <p class="micro"><strong>The .webp file is the sticker.</strong> The .ogg is its paired sound — keep both together.</p>
                     <h4>How to send it</h4>
                     <ol class="send-steps">
                       <li>Save both files to your phone.</li>
-                      <li>In WhatsApp, open <strong>Message Yourself</strong> (or any chat).</li>
-                      <li>Send the <strong>.webp</strong> as a sticker, then play the sound file.</li>
-                      <li>Tap the sticker in chat to hear the audio, then <strong>★ Add to Favourites</strong>.</li>
+                      <li>Import/open the <strong>.webp</strong> as a sticker, then tap <strong>★ Add to Favourites</strong>.</li>
+                      <li>Send or play the <strong>.ogg</strong> with it — the sticker contains its sound hash.</li>
+                      <li>Tap the sticker in chat to hear the paired audio.</li>
                     </ol>
-                    <p class="micro">Direct sending inside WhatsApp needs the companion extension; this site produces the same files.</p>
+                    <p class="micro">Direct sending inside WhatsApp needs a companion extension; this site produces the same sticker files.</p>
                     <button type="button" class="btn tiny ghost" id="reset-btn">Make another</button>
                   </div>
                 </div>
