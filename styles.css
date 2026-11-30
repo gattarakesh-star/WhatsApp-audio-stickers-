@@ -152,6 +152,29 @@ input[type="text"]:focus, select:focus { outline: 2px solid rgba(0,168,132,.5); 
 
 audio { width: 100%; margin-top: 10px; height: 40px; }
 
+.crop-editor {
+  position: relative; width: 100%; overflow: hidden; border-radius: 12px;
+  background: #050a0d; border: 1px solid var(--line); touch-action: none; user-select: none;
+}
+.crop-editor img { display: block; width: 100%; height: auto; }
+.crop-overlay { position: absolute; inset: 0; pointer-events: none; }
+.crop-box {
+  position: absolute; border: 2px solid var(--green-bright);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .58); pointer-events: auto; cursor: move;
+}
+.ch {
+  position: absolute; width: 14px; height: 14px; background: var(--green-bright);
+  border: 2px solid #04120e; border-radius: 4px;
+}
+.ch.nw { left: 0; top: 0; cursor: nwse-resize; }
+.ch.ne { right: 0; top: 0; cursor: nesw-resize; }
+.ch.sw { left: 0; bottom: 0; cursor: nesw-resize; }
+.ch.se { right: 0; bottom: 0; cursor: nwse-resize; }
+.crop-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.crop-actions .micro { margin-left: auto; }
+
+.trim-presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
 .range-row { display: grid; grid-template-columns: 58px 1fr 52px; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
 .range-row output { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
 input[type="range"] { width: 100%; accent-color: var(--green); }

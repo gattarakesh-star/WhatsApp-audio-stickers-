@@ -80,6 +80,24 @@
             </div>
           </div>
 
+          <div class="field" id="crop-field" hidden>
+            <label class="field-label">Crop region <span class="hint">drag to move · corners to resize</span></label>
+            <div class="crop-editor" id="crop-editor">
+              <img id="crop-image" alt="Crop preview" />
+              <div class="crop-overlay">
+                <div class="crop-box" id="crop-box">
+                  <i class="ch nw" data-h="nw"></i><i class="ch ne" data-h="ne"></i>
+                  <i class="ch sw" data-h="sw"></i><i class="ch se" data-h="se"></i>
+                </div>
+              </div>
+            </div>
+            <div class="crop-actions">
+              <button type="button" class="btn tiny ghost" id="crop-full">Full frame</button>
+              <button type="button" class="btn tiny ghost" id="crop-square">Center 1:1</button>
+              <span class="micro" id="crop-readout">Full frame</span>
+            </div>
+          </div>
+
           <div class="field">
             <label class="field-label" for="audio-input">Sound <span class="hint">voice note, MP3 or from your video</span></label>
             <label class="dropzone" id="audio-drop" for="audio-input">
@@ -102,6 +120,12 @@
               <label for="trim-length">Length</label>
               <input id="trim-length" type="range" min="0.4" max="10" step="0.1" value="4" disabled />
               <output id="trim-length-out" for="trim-length">4.0s</output>
+            </div>
+            <div class="trim-presets">
+              <button type="button" class="btn tiny ghost" data-len="3">3s</button>
+              <button type="button" class="btn tiny ghost" data-len="5">5s</button>
+              <button type="button" class="btn tiny ghost" data-len="10">10s</button>
+              <button type="button" class="btn tiny ghost" id="use-now">Use playback position</button>
             </div>
             <p class="micro" id="trim-note">Upload a sound to enable trimming.</p>
           </div>
@@ -167,6 +191,7 @@
             <label class="check"><input id="normalize" type="checkbox" checked /> Auto-normalize volume</label>
             <label class="check"><input id="fade" type="checkbox" checked /> Anti-click edge fade</label>
             <label class="check"><input id="still" type="checkbox" /> Use a still frame (video only)</label>
+            <label class="check"><input id="fast-mode" type="checkbox" checked /> Fast encode (recommended)</label>
           </details>
 
           <button type="button" id="create-btn" class="btn primary wide" disabled>Create audio sticker</button>

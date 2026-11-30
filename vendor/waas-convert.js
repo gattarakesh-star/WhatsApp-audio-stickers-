@@ -47,6 +47,7 @@
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const te = new TextEncoder();
+  const clampNum = (v, a, b) => Math.min(b, Math.max(a, Number(v) || 0));
 
   function checkAbort(signal) {
     if (signal && signal.aborted) throw new DOMException("Canceled by user", "AbortError");
@@ -205,32 +206,45 @@
     }
   }
 
-  function drawFrame(ctx, src, mode, side, corner = "square") {
-    const vw = srcW(src);
-    const vh = srcH(src);
+  function drawFrame(ctx, src, mode, side, corner = "square", crop = null) {
+    const fullW = srcW(src);
+    const fullH = srcH(src);
+    // Normalized source rectangle selected by the user (x, y, w, h in 0..1).
+    let sx = 0;
+    let sy = 0;
+    let sw = fullW;
+    let sh = fullH;
+    if (crop && crop.w > 0.01 && crop.h > 0.01) {
+      sw = clampNum(crop.w, 0.02, 1) * fullW;
+      sh = clampNum(crop.h, 0.02, 1) * fullH;
+      sx = clampNum(crop.x, 0, 1) * fullW;
+      sy = clampNum(crop.y, 0, 1) * fullH;
+      sx = Math.min(sx, Math.max(0, fullW - sw));
+      sy = Math.min(sy, Math.max(0, fullH - sh));
+    }
     ctx.clearRect(0, 0, side, side);
     ctx.save();
     applyCornerClip(ctx, side, corner);
 
-    if (mode === "blur" && vw !== vh) {
-      // Draw blurred cover backdrop first, then crisp fitted foreground on top.
-      const sc = Math.max(side / vw, side / vh);
-      const cw = vw * sc;
-      const ch = vh * sc;
+    if (mode === "blur") {
+      // Blurred full-frame backdrop, then the crisp (optionally cropped) foreground.
+      const sc = Math.max(side / fullW, side / fullH);
+      const cw = fullW * sc;
+      const ch = fullH * sc;
       ctx.save();
       ctx.filter = `blur(${Math.max(4, Math.round(side * 0.035))}px) brightness(0.72)`;
       const pad = Math.max(8, Math.round(side * 0.05));
       ctx.drawImage(src, (side - cw) / 2 - pad, (side - ch) / 2 - pad, cw + pad * 2, ch + pad * 2);
       ctx.restore();
-      const sf = Math.min(side / vw, side / vh);
-      const fw = vw * sf;
-      const fh = vh * sf;
-      ctx.drawImage(src, (side - fw) / 2, (side - fh) / 2, fw, fh);
+      const sf = Math.min(side / sw, side / sh);
+      const fw = sw * sf;
+      const fh = sh * sf;
+      ctx.drawImage(src, sx, sy, sw, sh, (side - fw) / 2, (side - fh) / 2, fw, fh);
     } else {
-      const s = mode === "crop" ? Math.max(side / vw, side / vh) : Math.min(side / vw, side / vh);
-      const w = vw * s;
-      const h = vh * s;
-      ctx.drawImage(src, (side - w) / 2, (side - h) / 2, w, h);
+      const s = mode === "crop" ? Math.max(side / sw, side / sh) : Math.min(side / sw, side / sh);
+      const w = sw * s;
+      const h = sh * s;
+      ctx.drawImage(src, sx, sy, sw, sh, (side - w) / 2, (side - h) / 2, w, h);
     }
 
     ctx.restore();
@@ -249,13 +263,13 @@
     }
   }
 
-  function makeSnapper(side, mode, corner) {
+  function makeSnapper(side, mode, corner, crop = null) {
     const canvas = new OffscreenCanvas(side, side);
     const ctx = canvas.getContext("2d");
     const fpCanvas = new OffscreenCanvas(32, 32);
     const fpCtx = fpCanvas.getContext("2d", { willReadFrequently: true });
     return (v) => {
-      drawFrame(ctx, v, mode, side, corner);
+      drawFrame(ctx, v, mode, side, corner, crop);
       fpCtx.clearRect(0, 0, 32, 32);
       fpCtx.drawImage(canvas, 0, 0, 32, 32);
       const fp = fpCtx.getImageData(0, 0, 32, 32).data;
@@ -287,7 +301,7 @@
     return true;
   }
 
-  function captureByPlayback(v, t0, dur, fps, side, mode, corner, onProgress, signal) {
+  function captureByPlayback(v, t0, dur, fps, side, mode, corner, onProgress, signal, crop = null) {
     return new Promise((resolve, reject) => {
       if (typeof v.requestVideoFrameCallback !== "function") {
         return reject(new Error("requestVideoFrameCallback unavailable"));
@@ -296,7 +310,7 @@
       const T = Array.from({ length: n }, (_, k) => t0 + (k + 0.5) / fps);
       const tEnd = t0 + dur;
       const slots = new Array(n);
-      const snap = makeSnapper(side, mode, corner);
+      const snap = makeSnapper(side, mode, corner, crop);
       let next = 0,
         last = null,
         pendingFirst = 0,
@@ -360,9 +374,9 @@
     });
   }
 
-  async function captureBySeeking(v, t0, dur, fps, side, mode, corner, onProgress, signal) {
+  async function captureBySeeking(v, t0, dur, fps, side, mode, corner, onProgress, signal, crop = null) {
     const n = Math.max(1, Math.round(dur * fps));
-    const snap = makeSnapper(side, mode, corner);
+    const snap = makeSnapper(side, mode, corner, crop);
     const maxT = Math.max(0, v.duration - 0.001);
     const slots = [];
     for (let i = 0; i < n; i++) {
@@ -377,7 +391,7 @@
     return { slots, presented: n };
   }
 
-  async function captureFrames(file, start, dur, fps, side, mode, corner, onProgress, signal, method = "seek") {
+  async function captureFrames(file, start, dur, fps, side, mode, corner, onProgress, signal, method = "seek", crop = null) {
     const t0 = performance.now();
     let v = await loadVideo(file);
     try {
@@ -390,8 +404,8 @@
         try {
           res =
             usedMethod === "seek"
-              ? await captureBySeeking(v, offset + start, dur, fps, side, mode, corner, onProgress, signal)
-              : await captureByPlayback(v, offset + start, dur, fps, side, mode, corner, onProgress, signal);
+              ? await captureBySeeking(v, offset + start, dur, fps, side, mode, corner, onProgress, signal, crop)
+              : await captureByPlayback(v, offset + start, dur, fps, side, mode, corner, onProgress, signal, crop);
           break;
         } catch (e) {
           if ((e && e.name === "AbortError") || i === methods.length - 1) throw e;
@@ -516,7 +530,7 @@
     }
   }
 
-  async function captureAnimation(file, start, dur, fps, side, mode, corner, onProgress, signal) {
+  async function captureAnimation(file, start, dur, fps, side, mode, corner, onProgress, signal, crop = null) {
     const t0 = performance.now();
     const info = await probeAnimation(file);
     const ends = [];
@@ -536,7 +550,7 @@
       want.push(k);
     }
     const needed = [...new Set(want)].sort((a, b) => a - b);
-    const snap = makeSnapper(side, mode, corner);
+    const snap = makeSnapper(side, mode, corner, crop);
     const byIndex = new Map();
     const dec = await openDecoder(file);
     try {
@@ -585,10 +599,10 @@
     return out;
   }
 
-  async function captureImage(file, side, mode, corner) {
+  async function captureImage(file, side, mode, corner, crop = null) {
     const bmp = await createImageBitmap(file);
     try {
-      const s = makeSnapper(side, mode, corner)(bmp);
+      const s = makeSnapper(side, mode, corner, crop)(bmp);
       return { bmp: await s.bmpPromise, fp: s.fp };
     } finally {
       bmp.close();
@@ -1287,6 +1301,8 @@
     visual,
     audio,
     fit = "loop",
+    crop = null,
+    fast = false,
     onProgress,
     signal,
   }) {
@@ -1297,7 +1313,7 @@
     const vDur = visual.kind === "image" ? audio.dur : visual.dur;
     const dur = visual.kind === "image" || fit !== "independent" ? audio.dur : vDur;
     const capDur = fit === "stretch" ? vDur : Math.min(vDur, dur);
-    const base = { file: visual.file, start: visual.start || 0, visual, audio, fit, dur, vDur, mode, corner };
+    const base = { file: visual.file, start: visual.start || 0, visual, audio, fit, dur, vDur, mode, corner, crop, fast };
 
     if (visual.kind === "image") {
       log("info", "analyze:params", {
@@ -1309,7 +1325,7 @@
         corner,
       });
       prog("Preparing image…", 0.35);
-      const f = await captureImage(visual.file, SIDE, mode, corner);
+      const f = await captureImage(visual.file, SIDE, mode, corner, crop);
       const cells = SIDES.map((side) => ({ side, fps: 1, state: "ok", score: side }));
       const an = {
         ...base,
@@ -1325,9 +1341,14 @@
       return an;
     }
 
-    const captureFps = captureFpsFor(Math.max(dur, capDur));
+    const wantedFps = captureFpsFor(Math.max(dur, capDur));
+    // Fast mode avoids the expensive full resolution x FPS matrix: capture fewer
+    // frames at a fixed, WhatsApp-friendly size and use one quality estimate.
+    const captureFps = fast ? Math.min(12, wantedFps) : wantedFps;
     const slots = Math.max(1, Math.ceil(capDur * captureFps));
-    const captureSide = Math.max(64, Math.min(SIDE, Math.floor(Math.sqrt(CAPTURE_MEM_BYTES / (4 * slots)))));
+    const captureSide = fast
+      ? Math.min(SIDE, Math.max(256, Math.floor(Math.sqrt(CAPTURE_MEM_BYTES / (4 * slots)))))
+      : Math.max(64, Math.min(SIDE, Math.floor(Math.sqrt(CAPTURE_MEM_BYTES / (4 * slots)))));
     log("info", "analyze:params", {
       kind: visual.kind,
       file: visual.file.name,
@@ -1347,8 +1368,8 @@
     const capProg = (t, f) => prog(t, f * 0.78);
     const captured =
       visual.kind === "gif"
-        ? await captureAnimation(visual.file, visual.start || 0, capDur, captureFps, captureSide, mode, corner, capProg, signal)
-        : await captureFrames(visual.file, visual.start || 0, capDur, captureFps, captureSide, mode, corner, capProg, signal);
+        ? await captureAnimation(visual.file, visual.start || 0, capDur, captureFps, captureSide, mode, corner, capProg, signal, crop)
+        : await captureFrames(visual.file, visual.start || 0, capDur, captureFps, captureSide, mode, corner, capProg, signal, "seek", crop);
 
     const frames = fitTimeline(captured, capDur, dur, captureFps, fit);
     const sides = SIDES.filter((x) => x <= captureSide);
@@ -1371,19 +1392,21 @@
     for (let i = 0; i < frames.length; i++) {
       if (!i || (frames[i] !== frames[i - 1] && !sameFrame(frames[i].fp, frames[i - 1].fp))) uniq.push(frames[i]);
     }
-    const M = Math.min(24, uniq.length);
+    const M = Math.min(fast ? 4 : 24, uniq.length);
     const sample = Array.from(
       { length: M },
       (_, i) => uniq[Math.min(uniq.length - 1, Math.floor(((i + ((i * 0.618) % 1)) * uniq.length) / M))]
     );
 
+    const estimateSides = fast ? [captureSide] : sides;
     const sampleBytes = {};
     let done = 0;
-    for (const side of sides) {
+    for (const side of estimateSides) {
       const canvas = new OffscreenCanvas(side, side);
       const ctx = canvas.getContext("2d");
       sampleBytes[side] = {};
-      for (const q of [Q_BY_SIDE[side], 0.35, Q_MIN]) {
+      const qualities = fast ? [Q_BY_SIDE[side]] : [Q_BY_SIDE[side], 0.35, Q_MIN];
+      for (const q of qualities) {
         if (sampleBytes[side][q] != null) continue;
         let sum = 0;
         for (const f of sample) {
@@ -1392,21 +1415,26 @@
         }
         sampleBytes[side][q] = sum / sample.length;
       }
-      prog("Estimating size matrix…", 0.78 + (0.22 * ++done) / sides.length);
+      prog(fast ? "Estimating size…" : "Estimating size matrix…", 0.78 + (0.22 * ++done) / estimateSides.length);
     }
 
     const overhead = 32;
     const cells = [];
     for (const side of SIDES) {
       for (const fps of FPS_LIST) {
-        if (!sampleBytes[side] || distinct[fps] == null) {
+        const skippedByFast = fast && (side !== captureSide || fps !== captureFps);
+        if (skippedByFast || !sampleBytes[side] || distinct[fps] == null) {
           cells.push({ side, fps, state: "out" });
           continue;
         }
         const n = distinct[fps];
-        const est = (sampleBytes[side][Q_BY_SIDE[side]] + overhead) * n + 400;
-        const estMin = (sampleBytes[side][Q_MIN] + overhead) * n + 400;
-        const state = est <= SAFE_BYTES ? "ok" : estMin <= SAFE_BYTES ? "low" : "no";
+        const baseBytes = sampleBytes[side][Q_BY_SIDE[side]];
+        const minBytes = sampleBytes[side][Q_MIN] != null ? sampleBytes[side][Q_MIN] : baseBytes;
+        const est = (baseBytes + overhead) * n + 400;
+        const estMin = (minBytes + overhead) * n + 400;
+        const state = fast
+          ? est <= SAFE_BYTES ? "ok" : "low"
+          : est <= SAFE_BYTES ? "ok" : estMin <= SAFE_BYTES ? "low" : "no";
         cells.push({ side, fps, est: Math.round(est), estMin: Math.round(estMin), state, score: score(side, fps) });
       }
     }
@@ -1583,6 +1611,8 @@
     audio,
     audioOpts = {},
     fit = "loop",
+    crop = null,
+    fast = false,
     still = false,
     syncMs = 0,
     side = "auto",
@@ -1593,7 +1623,7 @@
     onProgress,
     signal,
   }) {
-    const an = await analyze({ file, start, duration, mode, corner, visual, audio, fit, onProgress, signal });
+    const an = await analyze({ file, start, duration, mode, corner, visual, audio, fit, crop, fast, onProgress, signal });
     try {
       let c = an.auto;
       if (side !== "auto" || fps !== "auto") {

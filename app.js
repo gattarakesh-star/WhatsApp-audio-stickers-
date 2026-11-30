@@ -15,6 +15,13 @@
     visualMeta: $("visual-meta"),
     visualPreview: $("visual-preview"),
     gradientBtn: $("gradient-btn"),
+    cropField: $("crop-field"),
+    cropEditor: $("crop-editor"),
+    cropImage: $("crop-image"),
+    cropBox: $("crop-box"),
+    cropFull: $("crop-full"),
+    cropSquare: $("crop-square"),
+    cropReadout: $("crop-readout"),
     audioInput: $("audio-input"),
     audioDrop: $("audio-drop"),
     audioName: $("audio-name"),
@@ -36,6 +43,8 @@
     normalize: $("normalize"),
     fade: $("fade"),
     still: $("still"),
+    fastMode: $("fast-mode"),
+    useNow: $("use-now"),
     createBtn: $("create-btn"),
     status: $("status"),
     progressWrap: $("progress-wrap"),
@@ -57,6 +66,9 @@
     audioFile: null,
     audioInfo: null,
     audioUrl: null,
+    crop: null,
+    mediaW: 1,
+    mediaH: 1,
     resultUrls: [],
     busy: false,
     capable: false,
@@ -188,6 +200,88 @@
     });
   }
 
+  function renderCrop() {
+    const c = state.crop || { x: 0, y: 0, w: 1, h: 1 };
+    el.cropBox.style.left = `${c.x * 100}%`;
+    el.cropBox.style.top = `${c.y * 100}%`;
+    el.cropBox.style.width = `${c.w * 100}%`;
+    el.cropBox.style.height = `${c.h * 100}%`;
+    el.cropReadout.textContent = state.crop ? `Crop ${Math.round(c.w * 100)}% × ${Math.round(c.h * 100)}%` : "Full frame";
+  }
+
+  function showCrop(src, width, height) {
+    state.crop = null;
+    state.mediaW = width || 1;
+    state.mediaH = height || 1;
+    el.cropImage.src = src;
+    el.cropField.hidden = false;
+    renderCrop();
+  }
+
+  let cropDrag = null;
+  el.cropBox.addEventListener("pointerdown", (event) => {
+    if (!state.visualFile) return;
+    const handle = event.target.classList.contains("ch") ? event.target.dataset.h : null;
+    cropDrag = {
+      mode: handle ? "resize" : "move",
+      handle,
+      startX: event.clientX,
+      startY: event.clientY,
+      init: { ...(state.crop || { x: 0, y: 0, w: 1, h: 1 }) },
+      rect: el.cropEditor.getBoundingClientRect(),
+    };
+    el.cropBox.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+
+  el.cropBox.addEventListener("pointermove", (event) => {
+    if (!cropDrag) return;
+    const dx = (event.clientX - cropDrag.startX) / cropDrag.rect.width;
+    const dy = (event.clientY - cropDrag.startY) / cropDrag.rect.height;
+    const init = cropDrag.init;
+    const MIN = 0.08;
+    let crop;
+
+    if (cropDrag.mode === "move") {
+      crop = {
+        x: clamp(init.x + dx, 0, 1 - init.w),
+        y: clamp(init.y + dy, 0, 1 - init.h),
+        w: init.w,
+        h: init.h,
+      };
+    } else {
+      let { x, y, w, h } = init;
+      if (cropDrag.handle === "nw") { x = init.x + dx; y = init.y + dy; w = init.w - dx; h = init.h - dy; }
+      if (cropDrag.handle === "ne") { y = init.y + dy; w = init.w + dx; h = init.h - dy; }
+      if (cropDrag.handle === "sw") { x = init.x + dx; w = init.w - dx; h = init.h + dy; }
+      if (cropDrag.handle === "se") { w = init.w + dx; h = init.h + dy; }
+      w = clamp(w, MIN, 1 - x);
+      h = clamp(h, MIN, 1 - y);
+      x = clamp(x, 0, 1 - w);
+      y = clamp(y, 0, 1 - h);
+      crop = { x, y, w, h };
+    }
+    state.crop = crop;
+    renderCrop();
+  });
+
+  const endCrop = () => { cropDrag = null; };
+  el.cropBox.addEventListener("pointerup", endCrop);
+  el.cropBox.addEventListener("pointercancel", endCrop);
+
+  el.cropFull.addEventListener("click", () => {
+    state.crop = null;
+    renderCrop();
+  });
+
+  el.cropSquare.addEventListener("click", () => {
+    const aspect = state.mediaW / state.mediaH;
+    const w = Math.min(1, 1 / aspect);
+    const h = Math.min(1, aspect);
+    state.crop = { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
+    renderCrop();
+  });
+
   async function handleVisualFile(file) {
     if (!file) return;
     clearResult();
@@ -204,9 +298,13 @@
       let meta = `${fmtBytes(file.size)}`;
       let dataUrl = null;
       let duration = 0;
+      let mediaW = 1;
+      let mediaH = 1;
 
       if (engine.isAnimationFile(file)) {
         const probe = await engine.probeAnimation(file);
+        mediaW = probe.width || 1;
+        mediaH = probe.height || 1;
         if (probe.animated) {
           kind = "gif";
           duration = probe.duration || 0;
@@ -216,10 +314,15 @@
         }
       } else if (engine.isImageFile(file) || (file.type || "").startsWith("image/")) {
         kind = "image";
+        const probe = await engine.probeImage(file);
+        mediaW = probe.width || 1;
+        mediaH = probe.height || 1;
       } else if (engine.isVideoFile(file) || (file.type || "").startsWith("video/")) {
         const probe = await engine.probeVideo(file);
         kind = "video";
         duration = probe.duration || 0;
+        mediaW = probe.width || 1;
+        mediaH = probe.height || 1;
         dataUrl = await videoThumbnail(file);
         meta = `Video · ${fmtTime(duration)} · ${fmtBytes(file.size)}`;
       }
@@ -229,8 +332,8 @@
       state.visualFile = file;
       state.visualKind = kind;
       state.visualDuration = duration;
-      if (kind === "image") dataUrl = URL.createObjectURL(file);
       setVisualPreview(file, dataUrl);
+      showCrop(state.visualUrl || dataUrl, mediaW, mediaH);
       setDrop(el.visualDrop, file.name, meta, "loaded");
       updateCreateButton();
     } catch (err) {
@@ -274,6 +377,7 @@
       state.visualKind = "image";
       state.visualDuration = 0;
       setVisualPreview(cover.file, cover.dataUrl);
+      showCrop(cover.dataUrl, 512, 512);
       setDrop(el.visualDrop, "Gradient cover", "Generated locally · no upload needed", "loaded");
       updateCreateButton();
     } catch (err) {
@@ -334,6 +438,24 @@
     if (Number(el.trimStart.value) > maxStart) el.trimStart.value = String(maxStart);
     syncTrim();
   });
+  document.querySelectorAll("[data-len]").forEach((button) => {
+    button.addEventListener("click", () => {
+      if (!state.audioInfo) return;
+      const max = Math.min(10, state.audioInfo.duration || 10);
+      el.trimStart.value = "0";
+      el.trimLength.value = String(Math.min(Number(button.dataset.len), max));
+      syncTrim();
+    });
+  });
+
+  el.useNow.addEventListener("click", () => {
+    if (!state.audioInfo) return;
+    const max = Math.min(10, state.audioInfo.duration || 10);
+    const len = Math.min(Number(el.trimLength.value) || 4, max);
+    el.trimStart.value = String(clamp(el.audioPreview.currentTime || 0, 0, Math.max(0, max - len)));
+    syncTrim();
+  });
+
   el.gain.addEventListener("input", () => {
     el.gainOut.value = `${el.gain.value}%`;
     el.gainOut.textContent = `${el.gain.value}%`;
@@ -407,6 +529,8 @@
       fit: "loop",
       mode: el.fitMode.value,
       corner: el.corner.value,
+      crop: state.crop,
+      fast: el.fastMode.checked,
       still: visualKind === "image",
       packName: el.packName.value.trim(),
       publisher: el.author.value.trim(),
