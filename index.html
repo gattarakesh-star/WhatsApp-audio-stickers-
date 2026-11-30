@@ -192,8 +192,16 @@
           </div>
 
           <div class="field">
-            <label class="field-label" for="emoji">Emoji <span class="hint">up to 3</span></label>
+            <label class="field-label" for="emoji">Emoji Tag <span class="hint">up to 3</span></label>
             <input id="emoji" type="text" maxlength="24" value="🔊" />
+            <div class="trim-presets" id="emoji-chips">
+              <button type="button" class="btn tiny ghost" data-emoji="🔊">🔊</button>
+              <button type="button" class="btn tiny ghost" data-emoji="😂">😂</button>
+              <button type="button" class="btn tiny ghost" data-emoji="🔥">🔥</button>
+              <button type="button" class="btn tiny ghost" data-emoji="💀">💀</button>
+              <button type="button" class="btn tiny ghost" data-emoji="🎵">🎵</button>
+              <button type="button" class="btn tiny ghost" data-emoji="❤️">❤️</button>
+            </div>
           </div>
 
           <details class="advanced">
@@ -220,8 +228,8 @@
             <label class="check"><input id="fast-mode" type="checkbox" checked /> Fast encode (recommended)</label>
           </details>
 
-          <button type="button" id="create-btn" class="btn primary wide" disabled>Create audio sticker</button>
-          <p class="micro center" id="status" aria-live="polite">Add a sound to get started.</p>
+          <button type="button" id="create-btn" class="btn primary wide" disabled>Create Sticker (Auto)</button>
+          <p class="micro center" id="status" aria-live="polite">Add a picture or video to get started.</p>
           <div class="progress" id="progress-wrap" hidden><div id="progress-bar"></div></div>
         </div>
       </div>

@@ -91,14 +91,24 @@
     resultUrls: [],
     busy: false,
     capable: false,
+    statusKind: "",
   };
 
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
   const fmtTime = (s) => `${(Number(s) || 0).toFixed(1)}s`;
   const fmtBytes = (n) => (n < 1000 ? `${n} B` : n < 1e6 ? `${(n / 1000).toFixed(0)} KB` : `${(n / 1e6).toFixed(1)} MB`);
 
+  // Never let a single slow decode leave the UI stuck on "Reading…".
+  function withTimeout(promise, ms, fallback) {
+    return Promise.race([
+      Promise.resolve(promise),
+      new Promise((resolve) => setTimeout(() => resolve(fallback), ms)),
+    ]);
+  }
+
   function setStatus(msg, kind = "") {
     el.status.textContent = msg;
+    state.statusKind = kind;
     el.status.style.color = kind === "error" ? "#ff9b9b" : kind === "ok" ? "#63e6be" : "";
   }
 
@@ -135,7 +145,7 @@
   function updateCreateButton() {
     const ready = !!state.visualFile && !!state.visualKind && state.capable && !state.busy;
     el.createBtn.disabled = !ready;
-    if (state.busy) return;
+    if (state.busy || state.statusKind === "ok" || state.statusKind === "error") return;
     if (!state.capable) setStatus("This browser is missing the codecs needed to create stickers.");
     else if (!state.visualFile) setStatus("Add a picture, video, or generate a gradient cover.");
     else if (!state.audioFile) setStatus("No sound added — video audio or a silent track will be used.");
@@ -373,8 +383,8 @@
     renderVideoTrim();
     drawVideoWave(null);
     try {
-      const info = await engine.probeAudio(file);
-      drawVideoWave(info.peaks);
+      const info = await withTimeout(engine.probeAudio(file), 6000, null);
+      drawVideoWave(info && info.peaks ? info.peaks : null);
     } catch (err) {
       drawVideoWave(null);
     }
@@ -499,7 +509,7 @@
       return;
     }
 
-    setStatus("Reading visual…");
+    setStatus("Reading your media…");
     try {
       let kind = null;
       let meta = `${fmtBytes(file.size)}`;
@@ -525,14 +535,18 @@
         mediaW = probe.width || 1;
         mediaH = probe.height || 1;
       } else if (engine.isVideoFile(file) || (file.type || "").startsWith("video/")) {
-        const probe = await engine.probeVideo(file);
+        setStatus("Reading video…");
+        const probe = await withTimeout(engine.probeVideo(file), 8000, null);
+        if (!probe) throw new Error("Could not read this video. Try another file.");
         kind = "video";
         duration = probe.duration || 0;
         mediaW = probe.width || 1;
         mediaH = probe.height || 1;
-        dataUrl = await videoThumbnail(file);
+        setStatus("Preparing video preview…");
+        dataUrl = await withTimeout(videoThumbnail(file), 8000, null);
         meta = `Video · ${fmtTime(duration)} · ${fmtBytes(file.size)}`;
-        await showVideoTrim(file, duration);
+        setStatus("Building the trimmer…");
+        await withTimeout(showVideoTrim(file, duration), 8000, null);
       }
 
       if (!kind) throw new Error("Unsupported file. Use an image, GIF, or video.");
@@ -547,12 +561,15 @@
 
       if (kind === "video") {
         try {
-          const extracted = await extractAudioFromVideo(file, duration, 0);
-          await handleAudioFile(extracted, { label: "Audio from video", fromVideo: true });
+          setStatus("Getting sound from the video…");
+          const extracted = await withTimeout(extractAudioFromVideo(file, duration, 0), 16000, null);
+          if (!extracted) throw new Error("Video audio took too long to extract.");
+          await withTimeout(handleAudioFile(extracted, { label: "Audio from video", fromVideo: true }), 10000, null);
           if (state.audioInfo && state.audioInfo.peaks) drawVideoWave(state.audioInfo.peaks);
           renderVideoTrim();
         } catch (err) {
           state.audioFromVideo = false;
+          setStatus("Video sound unavailable — a silent track will be used if you create a sticker.", "error");
         }
       }
     } catch (err) {
@@ -614,7 +631,8 @@
     state.audioFromVideo = !!options.fromVideo;
     setStatus("Decoding sound…");
     try {
-      const info = await engine.probeAudio(file);
+      const info = await withTimeout(engine.probeAudio(file), 8000, null);
+      if (!info) throw new Error("Could not decode this sound in time. Try an MP3 or WAV file.");
       state.audioFile = file;
       state.audioInfo = info;
       revoke(state.audioUrl);
@@ -694,6 +712,10 @@
     syncTrim();
   });
 
+  document.querySelectorAll("[data-emoji]").forEach((button) => {
+    button.addEventListener("click", () => { el.emoji.value = button.dataset.emoji; });
+  });
+
   el.gain.addEventListener("input", () => {
     el.gainOut.value = `${el.gain.value}%`;
     el.gainOut.textContent = `${el.gain.value}%`;
@@ -761,11 +783,12 @@
     let buffer;
     try {
       // Fast path: most MP4/M4A/WebM files decode directly, no realtime capture needed.
-      buffer = await engine.decodeAudioFile(file);
+      buffer = await withTimeout(engine.decodeAudioFile(file), 6000, null);
+      if (!buffer) throw new Error("Direct decode timed out.");
     } catch (err) {
       if (!engine.captureVideoAudioFallback) throw new Error("Video audio extraction is unavailable.");
       const length = Math.min(10, Math.max(0.5, duration || 10));
-      buffer = await engine.captureVideoAudioFallback(file, start, length);
+      buffer = await withTimeout(engine.captureVideoAudioFallback(file, start, length), 14000, null);
     }
     if (!buffer || !buffer.length) throw new Error("No audio track was detected in this video.");
     return audioBufferToWavFile(buffer);
@@ -873,21 +896,30 @@
   }
 
   el.createBtn.addEventListener("click", async () => {
-    if (state.busy || !state.capable || !state.audioFile || !state.visualFile) return;
+    if (state.busy || !state.capable || !state.visualFile) return;
     state.busy = true;
     el.createBtn.disabled = true;
     clearResult();
-    progress("Preparing…", 0);
+    state.statusKind = "";
+    progress("Building your sticker…", 0.02);
     const usedVideoAudio = !state.audioFile && state.visualKind === "video";
+    // Keep the status honest even if the engine stops reporting progress.
+    const watchdog = setInterval(() => {
+      if (state.busy && state.statusKind !== "error" && state.statusKind !== "ok") {
+        setStatus("Still building your sticker — this can take a few seconds…");
+      }
+    }, 6000);
     try {
       let result;
       try {
-        result = await engine.convert(await buildParams(false));
+        result = await withTimeout(engine.convert(await buildParams(false)), 120000, null);
+        if (!result) throw new Error("Encoding took too long. Try a shorter clip.");
       } catch (err) {
         if (!usedVideoAudio) throw err;
         setStatus("Video had no usable sound — retrying with a silent track…");
         progress("Using silent track…", 0.05);
-        result = await engine.convert(await buildParams(true));
+        result = await withTimeout(engine.convert(await buildParams(true)), 120000, null);
+        if (!result) throw new Error("Encoding took too long. Try a shorter clip.");
       }
       const webpUrl = URL.createObjectURL(result.webp);
       const oggUrl = URL.createObjectURL(result.ogg);
@@ -911,6 +943,7 @@
       console.error(err);
       setStatus(err && err.message ? err.message : "Something went wrong while encoding.", "error");
     } finally {
+      clearInterval(watchdog);
       state.busy = false;
       hideProgress();
       updateCreateButton();

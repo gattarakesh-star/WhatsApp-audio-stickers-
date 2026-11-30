@@ -926,7 +926,12 @@
       await seek(v, offset + start);
       checkAbort(signal);
       rec.start(200);
-      await v.play();
+      // Mobile browsers can leave play() pending if the user gesture expired.
+      // Never let that stall the whole sticker flow forever.
+      await Promise.race([
+        v.play(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("Video playback did not start.")), 5000)),
+      ]);
       const endTarget = offset + start + dur;
       const tStart = performance.now();
       const maxWait = dur * 1000 + 3500;
