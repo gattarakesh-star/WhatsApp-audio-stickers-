@@ -101,13 +101,16 @@
           <div class="field" id="video-trim-field" hidden>
             <label class="field-label">Video trim <span class="hint">drag the handles to cut the clip</span></label>
             <div class="vt-editor">
-              <video id="vt-video" muted playsinline preload="auto"></video>
-              <canvas id="vt-wave" height="44"></canvas>
-              <div class="vt-timeline" id="vt-timeline">
+              <video id="vt-video" playsinline preload="auto"></video>
+              <div class="vt-track" id="vt-track" title="Drag handles to trim · drag the middle to slide · click to scrub">
+                <canvas id="vt-wave"></canvas>
+                <div class="vt-dim left" id="vt-dim-left"></div>
+                <div class="vt-dim right" id="vt-dim-right"></div>
                 <div class="vt-selection" id="vt-selection"></div>
                 <div class="vt-handle left" id="vt-handle-start" data-side="start"></div>
                 <div class="vt-handle right" id="vt-handle-end" data-side="end"></div>
                 <div class="vt-playhead" id="vt-playhead"></div>
+                <div class="vt-tip" id="vt-tip"></div>
               </div>
             </div>
             <div class="vt-controls">

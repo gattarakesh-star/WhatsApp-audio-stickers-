@@ -25,11 +25,14 @@
     videoTrimField: $("video-trim-field"),
     vtVideo: $("vt-video"),
     vtWave: $("vt-wave"),
-    vtTimeline: $("vt-timeline"),
+    vtTrack: $("vt-track"),
+    vtDimLeft: $("vt-dim-left"),
+    vtDimRight: $("vt-dim-right"),
     vtSelection: $("vt-selection"),
     vtHandleStart: $("vt-handle-start"),
     vtHandleEnd: $("vt-handle-end"),
     vtPlayhead: $("vt-playhead"),
+    vtTip: $("vt-tip"),
     vtPlay: $("vt-play"),
     vtFull: $("vt-full"),
     vtLoop: $("vt-loop"),
@@ -298,17 +301,20 @@
     renderCrop();
   });
 
-  function renderVideoTrim() {
+  function renderVideoTrim(syncAudio = true) {
     const duration = Math.max(0.05, state.videoDuration || 1);
     const trim = state.videoTrim;
     const startPct = (trim.start / duration) * 100;
     const endPct = ((trim.start + trim.dur) / duration) * 100;
+    el.vtDimLeft.style.width = `${startPct}%`;
+    el.vtDimRight.style.width = `${Math.max(0, 100 - endPct)}%`;
     el.vtSelection.style.left = `${startPct}%`;
     el.vtSelection.style.width = `${(trim.dur / duration) * 100}%`;
     el.vtHandleStart.style.left = `${startPct}%`;
     el.vtHandleEnd.style.left = `${endPct}%`;
+    el.vtPlayhead.style.left = `${clamp((el.vtVideo.currentTime || 0) / duration, 0, 1) * 100}%`;
     el.vtReadout.textContent = `${fmtTime(trim.start)} → ${fmtTime(trim.start + trim.dur)} · ${fmtTime(trim.dur)} selected`;
-    if (state.audioFromVideo && state.audioInfo) {
+    if (syncAudio && state.audioFromVideo && state.audioInfo) {
       const audioLength = state.audioInfo.duration || duration;
       el.trimStart.value = String(clamp(trim.start, 0, Math.max(0, audioLength - 0.1)));
       el.trimLength.value = String(clamp(trim.dur, 0.4, Math.min(10, audioLength)));
@@ -317,24 +323,41 @@
   }
 
   function drawVideoWave(peaks) {
+    const track = el.vtTrack;
     const canvas = el.vtWave;
+    const width = track.clientWidth;
+    const height = track.clientHeight;
+    if (!width || !height) return;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
     const ctx = canvas.getContext("2d");
-    const width = Math.max(300, Math.floor(canvas.getBoundingClientRect().width));
-    const height = canvas.height;
-    canvas.width = width;
-    ctx.clearRect(0, 0, width, height);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = "#0c171d";
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = "rgba(31, 224, 176, .55)";
     if (!peaks || !peaks.length) {
-      ctx.fillRect(0, height / 2 - 1, width, 2);
+      ctx.fillRect(0, canvas.height / 2 - 1, canvas.width, 2);
       return;
     }
-    for (let x = 0; x < width; x++) {
-      const value = peaks[Math.min(peaks.length - 1, Math.floor((x / width) * peaks.length))] || 0;
-      const bar = Math.max(1, value * height * 0.9);
-      ctx.fillRect(x, (height - bar) / 2, 1, bar);
+    let peakMax = 0;
+    for (let i = 0; i < peaks.length; i++) if (peaks[i] > peakMax) peakMax = peaks[i];
+    const norm = 1 / (peakMax || 1);
+    const n = peaks.length;
+    const mid = canvas.height / 2;
+    const step = Math.max(1, Math.round(dpr * 2));
+    for (let x = 0; x < canvas.width; x += step) {
+      const a = Math.floor((x / canvas.width) * n);
+      const b = Math.max(a + 1, Math.floor(((x + step) / canvas.width) * n));
+      let value = 0;
+      for (let i = a; i < b && i < n; i++) if (peaks[i] > value) value = peaks[i];
+      const bar = Math.max(2, value * norm * (canvas.height - 8));
+      ctx.fillRect(x, mid - bar / 2, Math.max(1, step - 1), bar);
     }
+  }
+
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => drawVideoWave(state.audioInfo && state.audioInfo.peaks)).observe(el.vtTrack);
   }
 
   async function showVideoTrim(file, duration) {
@@ -343,6 +366,8 @@
     state.videoDuration = duration || 0;
     state.videoTrim = { start: 0, dur: Math.min(10, duration || 4) };
     el.vtVideo.src = state.videoUrl;
+    el.vtVideo.muted = false;
+    el.vtVideo.volume = 1;
     el.vtVideo.pause();
     el.videoTrimField.hidden = false;
     renderVideoTrim();
@@ -356,53 +381,80 @@
   }
 
   let vtDrag = null;
-  const pointerTime = (event) =>
-    clamp((event.clientX - el.vtTimeline.getBoundingClientRect().left) / el.vtTimeline.getBoundingClientRect().width, 0, 1) *
-    state.videoDuration;
+  let vtSlideOffset = 0;
+  let vtSlideLength = 0;
+  const pointerTime = (event) => {
+    const rect = el.vtTrack.getBoundingClientRect();
+    return clamp((event.clientX - rect.left) / rect.width, 0, 1) * state.videoDuration;
+  };
+  const stopVideoPreview = () => {
+    if (!el.vtVideo.paused) el.vtVideo.pause();
+    el.vtPlay.textContent = "▶ Preview";
+  };
 
-  el.vtTimeline.addEventListener("pointerdown", (event) => {
+  function applyVideoDrag(time) {
+    const trim = state.videoTrim;
+    if (vtDrag.mode === "resize") {
+      if (vtDrag.side === "start") {
+        const start = clamp(time, 0, Math.max(0.1, trim.start + trim.dur - 0.1));
+        state.videoTrim = { start, dur: trim.start + trim.dur - start };
+      } else {
+        const end = clamp(time, Math.min(state.videoDuration, trim.start + 0.1), state.videoDuration);
+        state.videoTrim = { start: trim.start, dur: end - trim.start };
+      }
+    } else if (vtDrag.mode === "slide") {
+      const start = clamp(time - vtSlideOffset, 0, Math.max(0, state.videoDuration - vtSlideLength));
+      state.videoTrim = { start, dur: vtSlideLength };
+    } else {
+      el.vtVideo.currentTime = time;
+    }
+    renderVideoTrim(vtDrag.mode !== "scrub");
+  }
+
+  el.vtTrack.addEventListener("pointerdown", (event) => {
     if (!state.videoDuration) return;
-    const handle = event.target.classList.contains("vt-handle") ? event.target.dataset.side : null;
-    vtDrag = {
-      mode: handle ? "resize" : "move",
-      side: handle,
-      grab: pointerTime(event),
-      init: { ...state.videoTrim },
-    };
-    el.vtTimeline.setPointerCapture(event.pointerId);
+    const target = event.target;
+    const handle = target.classList.contains("vt-handle") ? target.dataset.side : null;
+    const time = pointerTime(event);
+    if (handle) {
+      vtDrag = { mode: "resize", side: handle };
+    } else if (target === el.vtSelection) {
+      vtDrag = { mode: "slide" };
+      vtSlideOffset = time - state.videoTrim.start;
+      vtSlideLength = state.videoTrim.dur;
+    } else {
+      vtDrag = { mode: "scrub" };
+    }
+    el.vtTrack.setPointerCapture(event.pointerId);
+    stopVideoPreview();
+    applyVideoDrag(time);
     event.preventDefault();
   });
 
-  el.vtTimeline.addEventListener("pointermove", (event) => {
-    if (!vtDrag) return;
-    const time = pointerTime(event);
-    const delta = time - vtDrag.grab;
-    const init = vtDrag.init;
-    if (vtDrag.mode === "move") {
-      state.videoTrim = {
-        start: clamp(init.start + delta, 0, Math.max(0, state.videoDuration - init.dur)),
-        dur: init.dur,
-      };
-    } else if (vtDrag.side === "start") {
-      const start = clamp(time, 0, Math.max(0.1, init.start + init.dur - 0.1));
-      state.videoTrim = { start, dur: init.start + init.dur - start };
-    } else {
-      const end = clamp(time, Math.min(state.videoDuration, init.start + 0.1), state.videoDuration);
-      state.videoTrim = { start: init.start, dur: end - init.start };
+  el.vtTrack.addEventListener("pointermove", (event) => {
+    if (state.videoDuration) {
+      const rect = el.vtTrack.getBoundingClientRect();
+      const frac = clamp((event.clientX - rect.left) / rect.width, 0, 1);
+      el.vtTip.style.display = "block";
+      el.vtTip.style.left = `${frac * 100}%`;
+      el.vtTip.textContent = fmtTime(frac * state.videoDuration);
     }
-    renderVideoTrim();
+    if (vtDrag) applyVideoDrag(pointerTime(event));
   });
-
-  const endVideoTrim = () => { vtDrag = null; };
-  el.vtTimeline.addEventListener("pointerup", endVideoTrim);
-  el.vtTimeline.addEventListener("pointercancel", endVideoTrim);
+  el.vtTrack.addEventListener("pointerleave", () => { if (!vtDrag) el.vtTip.style.display = "none"; });
+  const endVideoTrim = () => {
+    vtDrag = null;
+    el.vtTip.style.display = "none";
+  };
+  el.vtTrack.addEventListener("pointerup", endVideoTrim);
+  el.vtTrack.addEventListener("pointercancel", endVideoTrim);
 
   el.vtVideo.addEventListener("timeupdate", () => {
     if (!state.videoDuration) return;
     el.vtPlayhead.style.left = `${clamp(el.vtVideo.currentTime / state.videoDuration, 0, 1) * 100}%`;
     if (el.vtVideo.currentTime >= state.videoTrim.start + state.videoTrim.dur - 0.03) {
       if (el.vtLoop.checked) el.vtVideo.currentTime = state.videoTrim.start;
-      else el.vtVideo.pause();
+      else stopVideoPreview();
     }
   });
   el.vtVideo.addEventListener("pause", () => { el.vtPlay.textContent = "▶ Preview"; });
@@ -410,24 +462,28 @@
   el.vtPlay.addEventListener("click", () => {
     if (!state.videoUrl) return;
     if (!el.vtVideo.paused) {
-      el.vtVideo.pause();
+      stopVideoPreview();
       return;
     }
+    el.vtVideo.muted = false;
+    el.vtVideo.volume = 1;
     el.vtVideo.currentTime = state.videoTrim.start;
-    el.vtVideo.play().then(() => { el.vtPlay.textContent = "⏸ Pause"; }).catch(() => {});
-  });
-
-  document.querySelectorAll("[data-vlen]").forEach((button) => {
-    button.addEventListener("click", () => {
-      if (!state.videoDuration) return;
-      state.videoTrim = { start: 0, dur: Math.min(Number(button.dataset.vlen), state.videoDuration) };
-      renderVideoTrim();
+    el.vtVideo.play().then(() => { el.vtPlay.textContent = "⏸ Pause"; }).catch((err) => {
+      setStatus("Could not play preview with sound: " + (err && err.message ? err.message : err), "error");
     });
   });
-  el.vtFull.addEventListener("click", () => {
-    state.videoTrim = { start: 0, dur: state.videoDuration || 4 };
+
+  const applyVideoPreset = (length) => {
+    if (!state.videoDuration) return;
+    state.videoTrim = { start: 0, dur: Math.min(length, state.videoDuration) };
+    stopVideoPreview();
+    el.vtVideo.currentTime = state.videoTrim.start;
     renderVideoTrim();
+  };
+  document.querySelectorAll("[data-vlen]").forEach((button) => {
+    button.addEventListener("click", () => applyVideoPreset(Number(button.dataset.vlen)));
   });
+  el.vtFull.addEventListener("click", () => applyVideoPreset(state.videoDuration || 4));
 
   async function handleVisualFile(file) {
     if (!file) return;
