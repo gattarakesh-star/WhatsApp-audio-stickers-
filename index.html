@@ -98,13 +98,36 @@
             </div>
           </div>
 
+          <div class="field" id="video-trim-field" hidden>
+            <label class="field-label">Video trim <span class="hint">drag the handles to cut the clip</span></label>
+            <div class="vt-editor">
+              <video id="vt-video" muted playsinline preload="auto"></video>
+              <canvas id="vt-wave" height="44"></canvas>
+              <div class="vt-timeline" id="vt-timeline">
+                <div class="vt-selection" id="vt-selection"></div>
+                <div class="vt-handle left" data-side="start"></div>
+                <div class="vt-handle right" data-side="end"></div>
+                <div class="vt-playhead" id="vt-playhead"></div>
+              </div>
+            </div>
+            <div class="vt-controls">
+              <button type="button" class="btn tiny ghost" id="vt-play">▶ Preview</button>
+              <button type="button" class="btn tiny ghost" data-vlen="3">3s</button>
+              <button type="button" class="btn tiny ghost" data-vlen="5">5s</button>
+              <button type="button" class="btn tiny ghost" data-vlen="10">10s</button>
+              <button type="button" class="btn tiny ghost" id="vt-full">Full</button>
+              <label class="check"><input id="vt-loop" type="checkbox" checked /> Loop</label>
+            </div>
+            <p class="micro" id="vt-readout"></p>
+          </div>
+
           <div class="field">
             <label class="field-label" for="audio-input">Sound <span class="hint">voice note, MP3 or from your video</span></label>
             <label class="dropzone" id="audio-drop" for="audio-input">
               <input id="audio-input" type="file" accept="audio/*,video/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac,.mp4,.webm,.mov" hidden />
               <span class="dz-icon" aria-hidden="true">🎵</span>
-              <span class="dz-title" id="audio-name">Drop an audio file here</span>
-              <span class="dz-sub" id="audio-meta">or click to browse · MP3, WAV, M4A, OGG, FLAC</span>
+              <span class="dz-title" id="audio-name">Add a sound (optional)</span>
+              <span class="dz-sub" id="audio-meta">leave empty to use video sound or a silent track · MP3, WAV, M4A, OGG</span>
             </label>
             <audio id="audio-preview" controls hidden></audio>
           </div>

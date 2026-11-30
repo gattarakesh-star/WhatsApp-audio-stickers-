@@ -22,6 +22,16 @@
     cropFull: $("crop-full"),
     cropSquare: $("crop-square"),
     cropReadout: $("crop-readout"),
+    videoTrimField: $("video-trim-field"),
+    vtVideo: $("vt-video"),
+    vtWave: $("vt-wave"),
+    vtTimeline: $("vt-timeline"),
+    vtSelection: $("vt-selection"),
+    vtPlayhead: $("vt-playhead"),
+    vtPlay: $("vt-play"),
+    vtFull: $("vt-full"),
+    vtLoop: $("vt-loop"),
+    vtReadout: $("vt-readout"),
     audioInput: $("audio-input"),
     audioDrop: $("audio-drop"),
     audioName: $("audio-name"),
@@ -69,6 +79,9 @@
     crop: null,
     mediaW: 1,
     mediaH: 1,
+    videoTrim: { start: 0, dur: 4 },
+    videoDuration: 0,
+    videoUrl: null,
     resultUrls: [],
     busy: false,
     capable: false,
@@ -114,12 +127,12 @@
   }
 
   function updateCreateButton() {
-    const ready = !!state.audioFile && !!state.visualFile && !!state.visualKind && state.capable && !state.busy;
+    const ready = !!state.visualFile && !!state.visualKind && state.capable && !state.busy;
     el.createBtn.disabled = !ready;
     if (state.busy) return;
     if (!state.capable) setStatus("This browser is missing the codecs needed to create stickers.");
-    else if (!state.audioFile) setStatus("Add a sound to get started.");
     else if (!state.visualFile) setStatus("Add a picture, video, or generate a gradient cover.");
+    else if (!state.audioFile) setStatus("No sound added — video audio or a silent track will be used.");
     else setStatus("Ready to create.");
   }
 
@@ -282,9 +295,134 @@
     renderCrop();
   });
 
+  function renderVideoTrim() {
+    const duration = Math.max(0.05, state.videoDuration || 1);
+    const trim = state.videoTrim;
+    el.vtSelection.style.left = `${(trim.start / duration) * 100}%`;
+    el.vtSelection.style.width = `${(trim.dur / duration) * 100}%`;
+    el.vtReadout.textContent = `${fmtTime(trim.start)} → ${fmtTime(trim.start + trim.dur)} · ${fmtTime(trim.dur)} selected`;
+  }
+
+  function drawVideoWave(peaks) {
+    const canvas = el.vtWave;
+    const ctx = canvas.getContext("2d");
+    const width = Math.max(300, Math.floor(canvas.getBoundingClientRect().width));
+    const height = canvas.height;
+    canvas.width = width;
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = "#0c171d";
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = "rgba(31, 224, 176, .55)";
+    if (!peaks || !peaks.length) {
+      ctx.fillRect(0, height / 2 - 1, width, 2);
+      return;
+    }
+    for (let x = 0; x < width; x++) {
+      const value = peaks[Math.min(peaks.length - 1, Math.floor((x / width) * peaks.length))] || 0;
+      const bar = Math.max(1, value * height * 0.9);
+      ctx.fillRect(x, (height - bar) / 2, 1, bar);
+    }
+  }
+
+  async function showVideoTrim(file, duration) {
+    revoke(state.videoUrl);
+    state.videoUrl = URL.createObjectURL(file);
+    state.videoDuration = duration || 0;
+    state.videoTrim = { start: 0, dur: Math.min(10, duration || 4) };
+    el.vtVideo.src = state.videoUrl;
+    el.vtVideo.pause();
+    el.videoTrimField.hidden = false;
+    renderVideoTrim();
+    drawVideoWave(null);
+    try {
+      const info = await engine.probeAudio(file);
+      drawVideoWave(info.peaks);
+    } catch (err) {
+      drawVideoWave(null);
+    }
+  }
+
+  let vtDrag = null;
+  const pointerTime = (event) =>
+    clamp((event.clientX - el.vtTimeline.getBoundingClientRect().left) / el.vtTimeline.getBoundingClientRect().width, 0, 1) *
+    state.videoDuration;
+
+  el.vtTimeline.addEventListener("pointerdown", (event) => {
+    if (!state.videoDuration) return;
+    const handle = event.target.classList.contains("vt-handle") ? event.target.dataset.side : null;
+    vtDrag = {
+      mode: handle ? "resize" : "move",
+      side: handle,
+      grab: pointerTime(event),
+      init: { ...state.videoTrim },
+    };
+    el.vtTimeline.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+
+  el.vtTimeline.addEventListener("pointermove", (event) => {
+    if (!vtDrag) return;
+    const time = pointerTime(event);
+    const delta = time - vtDrag.grab;
+    const init = vtDrag.init;
+    if (vtDrag.mode === "move") {
+      state.videoTrim = {
+        start: clamp(init.start + delta, 0, Math.max(0, state.videoDuration - init.dur)),
+        dur: init.dur,
+      };
+    } else if (vtDrag.side === "start") {
+      const start = clamp(time, 0, Math.max(0.1, init.start + init.dur - 0.1));
+      state.videoTrim = { start, dur: init.start + init.dur - start };
+    } else {
+      const end = clamp(time, Math.min(state.videoDuration, init.start + 0.1), state.videoDuration);
+      state.videoTrim = { start: init.start, dur: end - init.start };
+    }
+    renderVideoTrim();
+  });
+
+  const endVideoTrim = () => { vtDrag = null; };
+  el.vtTimeline.addEventListener("pointerup", endVideoTrim);
+  el.vtTimeline.addEventListener("pointercancel", endVideoTrim);
+
+  el.vtVideo.addEventListener("timeupdate", () => {
+    if (!state.videoDuration) return;
+    el.vtPlayhead.style.left = `${clamp(el.vtVideo.currentTime / state.videoDuration, 0, 1) * 100}%`;
+    if (el.vtVideo.currentTime >= state.videoTrim.start + state.videoTrim.dur - 0.03) {
+      if (el.vtLoop.checked) el.vtVideo.currentTime = state.videoTrim.start;
+      else el.vtVideo.pause();
+    }
+  });
+  el.vtVideo.addEventListener("pause", () => { el.vtPlay.textContent = "▶ Preview"; });
+
+  el.vtPlay.addEventListener("click", () => {
+    if (!state.videoUrl) return;
+    if (!el.vtVideo.paused) {
+      el.vtVideo.pause();
+      return;
+    }
+    el.vtVideo.currentTime = state.videoTrim.start;
+    el.vtVideo.play().then(() => { el.vtPlay.textContent = "⏸ Pause"; }).catch(() => {});
+  });
+
+  document.querySelectorAll("[data-vlen]").forEach((button) => {
+    button.addEventListener("click", () => {
+      if (!state.videoDuration) return;
+      state.videoTrim = { start: 0, dur: Math.min(Number(button.dataset.vlen), state.videoDuration) };
+      renderVideoTrim();
+    });
+  });
+  el.vtFull.addEventListener("click", () => {
+    state.videoTrim = { start: 0, dur: state.videoDuration || 4 };
+    renderVideoTrim();
+  });
+
   async function handleVisualFile(file) {
     if (!file) return;
     clearResult();
+    el.videoTrimField.hidden = true;
+    revoke(state.videoUrl);
+    state.videoUrl = null;
+    state.videoDuration = 0;
 
     // Be forgiving: a sound dropped into the visual box is routed to the audio box.
     if (engine.isAudioFile(file)) {
@@ -325,6 +463,7 @@
         mediaH = probe.height || 1;
         dataUrl = await videoThumbnail(file);
         meta = `Video · ${fmtTime(duration)} · ${fmtBytes(file.size)}`;
+        await showVideoTrim(file, duration);
       }
 
       if (!kind) throw new Error("Unsupported file. Use an image, GIF, or video.");
@@ -371,6 +510,10 @@
 
   el.gradientBtn.addEventListener("click", async () => {
     clearResult();
+    el.videoTrimField.hidden = true;
+    revoke(state.videoUrl);
+    state.videoUrl = null;
+    state.videoDuration = 0;
     try {
       const cover = await makeGradientCover();
       state.visualFile = cover.file;
@@ -412,6 +555,19 @@
       ].filter(Boolean);
       setDrop(el.audioDrop, file.name, bits.join(" · "), "loaded");
       el.trimNote.textContent = `Clip up to ${fmtTime(max)}. Drag the handles to pick the best moment.`;
+      if (!state.visualFile) {
+        try {
+          const cover = await makeGradientCover();
+          state.visualFile = cover.file;
+          state.visualKind = "image";
+          state.visualDuration = 0;
+          setVisualPreview(cover.file, cover.dataUrl);
+          showCrop(cover.dataUrl, 512, 512);
+          setDrop(el.visualDrop, "Gradient cover", "Generated locally · no upload needed", "loaded");
+        } catch (err) {
+          // Audio-only still works if the browser cannot build a cover.
+        }
+      }
       updateCreateButton();
     } catch (err) {
       setDrop(el.audioDrop, "Could not decode that sound", err.message, "error");
@@ -484,19 +640,60 @@
   wireDrop(el.visualInput, el.visualDrop, handleVisualFile);
   wireDrop(el.audioInput, el.audioDrop, handleAudioFile);
 
+  async function makeSilentWav(seconds) {
+    const rate = 48000;
+    const duration = clamp(Number(seconds) || 4, 0.4, 10);
+    const samples = Math.max(1, Math.round(duration * rate));
+    const buffer = new ArrayBuffer(44 + samples * 2);
+    const view = new DataView(buffer);
+    const write = (offset, text) => {
+      for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+    };
+    write(0, "RIFF");
+    view.setUint32(4, 36 + samples * 2, true);
+    write(8, "WAVE");
+    write(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true);
+    view.setUint32(28, rate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    write(36, "data");
+    view.setUint32(40, samples * 2, true);
+    return new File([buffer], "silence.wav", { type: "audio/wav" });
+  }
+
   async function dataUrlToFile(dataUrl, name, type) {
     const blob = await (await fetch(dataUrl)).blob();
     return new File([blob], name, { type });
   }
 
-  async function buildParams() {
-    const audioDuration = state.audioInfo && state.audioInfo.duration ? state.audioInfo.duration : 10;
-    const dur = Math.min(audioDuration, clamp(Number(el.trimLength.value) || 4, 0.1, 10));
-    const audio = {
-      file: state.audioFile,
-      start: clamp(Number(el.trimStart.value) || 0, 0, Math.max(0, audioDuration - dur)),
-      dur,
-    };
+  async function buildParams(forceSilent = false) {
+    const hasAudioFile = !!state.audioFile;
+    const audioDuration = hasAudioFile && state.audioInfo && state.audioInfo.duration
+      ? state.audioInfo.duration
+      : !hasAudioFile && state.videoDuration
+        ? state.videoTrim.dur || state.videoDuration
+        : 10;
+    let dur;
+    if (hasAudioFile) dur = Math.min(audioDuration, clamp(Number(el.trimLength.value) || 4, 0.1, 10));
+    else if (state.videoDuration) dur = clamp(state.videoTrim.dur || 4, 0.4, 10);
+    else dur = clamp(Number(el.trimLength.value) || 4, 0.4, 10);
+    let audioFile = state.audioFile;
+    let start = clamp(Number(el.trimStart.value) || 0, 0, Math.max(0, audioDuration - dur));
+
+    // No sound uploaded: use the video's own audio when possible, otherwise silence.
+    if (!audioFile && !forceSilent && state.visualKind === "video" && state.videoTrim.dur > 0) {
+      audioFile = state.visualFile;
+      start = state.videoTrim.start;
+    }
+    if (!audioFile) {
+      audioFile = await makeSilentWav(dur);
+      start = 0;
+    }
+    const audio = { file: audioFile, start, dur };
     let visualFile = state.visualFile;
     let visualKind = state.visualKind;
 
@@ -515,12 +712,11 @@
     } else if (visualKind === "gif") {
       visual = { kind: "gif", file: visualFile, start: 0, dur: audio.dur };
     } else {
-      const sameSource = visualFile === state.audioFile;
       visual = {
         kind: "video",
         file: visualFile,
-        start: sameSource ? audio.start : 0,
-        dur: audio.dur,
+        start: state.videoTrim.start,
+        dur: state.videoTrim.dur,
       };
     }
     return {
@@ -551,8 +747,17 @@
     el.createBtn.disabled = true;
     clearResult();
     progress("Preparing…", 0);
+    const usedVideoAudio = !state.audioFile && state.visualKind === "video";
     try {
-      const result = await engine.convert(await buildParams());
+      let result;
+      try {
+        result = await engine.convert(await buildParams(false));
+      } catch (err) {
+        if (!usedVideoAudio) throw err;
+        setStatus("Video had no usable sound — retrying with a silent track…");
+        progress("Using silent track…", 0.05);
+        result = await engine.convert(await buildParams(true));
+      }
       const webpUrl = URL.createObjectURL(result.webp);
       const oggUrl = URL.createObjectURL(result.ogg);
       state.resultUrls.push(webpUrl, oggUrl);
