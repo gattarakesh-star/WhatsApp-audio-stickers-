@@ -1682,6 +1682,7 @@
   WAAS.probeVideo = probeVideo;
   WAAS.probeAudio = probeAudio;
   WAAS.decodeAudioFile = decodeAudioFile;
+  WAAS.captureVideoAudioFallback = captureVideoAudioFallback;
   WAAS.probeImage = probeImage;
   WAAS.probeAnimation = probeAnimation;
   WAAS.isAnimationFile = isAnimationFile;

@@ -27,6 +27,8 @@
     vtWave: $("vt-wave"),
     vtTimeline: $("vt-timeline"),
     vtSelection: $("vt-selection"),
+    vtHandleStart: $("vt-handle-start"),
+    vtHandleEnd: $("vt-handle-end"),
     vtPlayhead: $("vt-playhead"),
     vtPlay: $("vt-play"),
     vtFull: $("vt-full"),
@@ -76,6 +78,7 @@
     audioFile: null,
     audioInfo: null,
     audioUrl: null,
+    audioFromVideo: false,
     crop: null,
     mediaW: 1,
     mediaH: 1,
@@ -298,9 +301,19 @@
   function renderVideoTrim() {
     const duration = Math.max(0.05, state.videoDuration || 1);
     const trim = state.videoTrim;
-    el.vtSelection.style.left = `${(trim.start / duration) * 100}%`;
+    const startPct = (trim.start / duration) * 100;
+    const endPct = ((trim.start + trim.dur) / duration) * 100;
+    el.vtSelection.style.left = `${startPct}%`;
     el.vtSelection.style.width = `${(trim.dur / duration) * 100}%`;
+    el.vtHandleStart.style.left = `${startPct}%`;
+    el.vtHandleEnd.style.left = `${endPct}%`;
     el.vtReadout.textContent = `${fmtTime(trim.start)} → ${fmtTime(trim.start + trim.dur)} · ${fmtTime(trim.dur)} selected`;
+    if (state.audioFromVideo && state.audioInfo) {
+      const audioLength = state.audioInfo.duration || duration;
+      el.trimStart.value = String(clamp(trim.start, 0, Math.max(0, audioLength - 0.1)));
+      el.trimLength.value = String(clamp(trim.dur, 0.4, Math.min(10, audioLength)));
+      syncTrim();
+    }
   }
 
   function drawVideoWave(peaks) {
@@ -475,6 +488,17 @@
       showCrop(state.visualUrl || dataUrl, mediaW, mediaH);
       setDrop(el.visualDrop, file.name, meta, "loaded");
       updateCreateButton();
+
+      if (kind === "video") {
+        try {
+          const extracted = await extractAudioFromVideo(file, duration, 0);
+          await handleAudioFile(extracted, { label: "Audio from video", fromVideo: true });
+          if (state.audioInfo && state.audioInfo.peaks) drawVideoWave(state.audioInfo.peaks);
+          renderVideoTrim();
+        } catch (err) {
+          state.audioFromVideo = false;
+        }
+      }
     } catch (err) {
       setDrop(el.visualDrop, "Could not read that file", err.message, "error");
       setStatus(err.message, "error");
@@ -528,9 +552,10 @@
     }
   });
 
-  async function handleAudioFile(file) {
+  async function handleAudioFile(file, options = {}) {
     if (!file) return;
     clearResult();
+    state.audioFromVideo = !!options.fromVideo;
     setStatus("Decoding sound…");
     try {
       const info = await engine.probeAudio(file);
@@ -540,12 +565,13 @@
       state.audioUrl = URL.createObjectURL(file);
       el.audioPreview.src = state.audioUrl;
       el.audioPreview.hidden = false;
-      const max = Math.min(10, Math.floor((info.duration || 0) * 10) / 10);
-      el.trimStart.max = String(Math.max(0.4, max));
-      el.trimLength.max = String(Math.max(0.4, max));
+      const maxStart = Math.floor((info.duration || 0) * 10) / 10;
+      const maxLen = Math.min(10, maxStart);
+      el.trimStart.max = String(Math.max(0, maxStart));
+      el.trimLength.max = String(Math.max(0.4, maxLen));
       el.trimStart.value = "0";
-      el.trimLength.value = String(clamp(4, 0.4, max));
-      el.trimStart.disabled = el.trimLength.disabled = max <= 0;
+      el.trimLength.value = String(clamp(4, 0.4, maxLen));
+      el.trimStart.disabled = el.trimLength.disabled = maxStart <= 0;
       syncTrim();
       const bits = [
         `${fmtTime(info.duration)}`,
@@ -553,8 +579,8 @@
         fmtBytes(file.size),
         info.hasAudio === false ? "appears silent" : null,
       ].filter(Boolean);
-      setDrop(el.audioDrop, file.name, bits.join(" · "), "loaded");
-      el.trimNote.textContent = `Clip up to ${fmtTime(max)}. Drag the handles to pick the best moment.`;
+      setDrop(el.audioDrop, options.label || file.name, bits.join(" · "), "loaded");
+      el.trimNote.textContent = `Start anywhere in ${fmtTime(info.duration)}, clip up to ${fmtTime(maxLen)}. Drag the handles to pick the best moment.`;
       if (!state.visualFile) {
         try {
           const cover = await makeGradientCover();
@@ -639,6 +665,55 @@
 
   wireDrop(el.visualInput, el.visualDrop, handleVisualFile);
   wireDrop(el.audioInput, el.audioDrop, handleAudioFile);
+
+  function audioBufferToWavFile(buffer) {
+    const channels = Math.min(2, buffer.numberOfChannels);
+    const samples = buffer.length;
+    const dataSize = samples * channels * 2;
+    const array = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(array);
+    const write = (offset, text) => {
+      for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+    };
+    write(0, "RIFF");
+    view.setUint32(4, 36 + dataSize, true);
+    write(8, "WAVE");
+    write(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, channels, true);
+    view.setUint32(24, buffer.sampleRate, true);
+    view.setUint32(28, buffer.sampleRate * channels * 2, true);
+    view.setUint16(32, channels * 2, true);
+    view.setUint16(34, 16, true);
+    write(36, "data");
+    view.setUint32(40, dataSize, true);
+    const tracks = [];
+    for (let c = 0; c < channels; c++) tracks.push(buffer.getChannelData(c));
+    let offset = 44;
+    for (let i = 0; i < samples; i++) {
+      for (let c = 0; c < channels; c++) {
+        const value = Math.max(-1, Math.min(1, tracks[c][i]));
+        view.setInt16(offset, value < 0 ? value * 0x8000 : value * 0x7fff, true);
+        offset += 2;
+      }
+    }
+    return new File([array], "video-audio.wav", { type: "audio/wav" });
+  }
+
+  async function extractAudioFromVideo(file, duration, start = 0) {
+    let buffer;
+    try {
+      // Fast path: most MP4/M4A/WebM files decode directly, no realtime capture needed.
+      buffer = await engine.decodeAudioFile(file);
+    } catch (err) {
+      if (!engine.captureVideoAudioFallback) throw new Error("Video audio extraction is unavailable.");
+      const length = Math.min(10, Math.max(0.5, duration || 10));
+      buffer = await engine.captureVideoAudioFallback(file, start, length);
+    }
+    if (!buffer || !buffer.length) throw new Error("No audio track was detected in this video.");
+    return audioBufferToWavFile(buffer);
+  }
 
   async function makeSilentWav(seconds) {
     const rate = 48000;
