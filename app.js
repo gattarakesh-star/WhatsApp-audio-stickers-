@@ -148,7 +148,7 @@
       subtitle: "Clip any video with its built-in audio into an animated WhatsApp audio sticker.",
       accept: "video/*,.mp4,.webm,.mov,.mkv",
       drop: "Drop a video here, or click to browse",
-      hint: "MP4, MOV, WebM, MKV, or drop an image/GIF and we'll switch tabs automatically",
+      hint: "MP4 (H.264 + AAC) or WebM work best. MKV/HEVC may not play on mobile — convert first. Image/GIF auto-switches tabs.",
       icon: "🎬",
       video: true,
       audio: false,
@@ -704,8 +704,35 @@
         }
       }
     } catch (err) {
-      setDrop(el.visualDrop, "Could not read that file", err.message, "error");
-      setStatus(err.message, "error");
+      const message = err && err.message ? err.message : String(err);
+      // If the browser cannot play the video, try to keep its audio and use a gradient cover.
+      if (state.visualKind === "video" && /could not decode|format error|unsupported/i.test(message)) {
+        try {
+          const buffer = await withTimeout(engine.decodeAudioFile(file), 8000, null);
+          if (buffer && buffer.length) {
+            const wav = audioBufferToWavFile(buffer);
+            const cover = await makeGradientCover();
+            state.visualFile = cover.file;
+            state.visualKind = "image";
+            state.visualDuration = 0;
+            setVisualPreview(cover.file, cover.dataUrl);
+            showCrop(cover.dataUrl, 512, 512);
+            setDrop(el.visualDrop, "Gradient cover (video could not be played)", message, "loaded");
+            await withTimeout(handleAudioFile(wav, { label: "Audio from video", fromVideo: true }), 10000, null);
+            setStatus("Video could not be played — used its audio with a gradient cover.", "ok");
+            return;
+          }
+        } catch (e) {
+          // No usable audio track either — fall through to a clear error.
+        }
+      }
+      // Clear the broken selection so Step 2 does not stay open with a dead file.
+      state.visualFile = null;
+      state.visualKind = null;
+      state.audioFile = null;
+      state.audioInfo = null;
+      setDrop(el.visualDrop, "Could not read that file", message, "error");
+      setStatus(message, "error");
     } finally {
       // Always refresh the step states, even when probing failed.
       updateCreateButton();

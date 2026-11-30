@@ -153,7 +153,8 @@
         fail(
           new Error(
             "The browser could not decode this video" +
-              (e ? ` (code ${e.code}: ${e.message || "unsupported codec or container"})` : ".")
+              (e ? ` (code ${e.code}: ${e.message || "unsupported codec or container"})` : ".") +
+              " Convert it to MP4 (H.264 video + AAC audio) or WebM, then try again."
           )
         );
       };
