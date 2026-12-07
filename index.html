@@ -60,7 +60,7 @@
           </div>
           <div class="wa-title">
             <div class="wa-title-line"><h2>Wa-Audio-Stickers</h2><span class="wa-version">v1.0.0</span></div>
-            <div class="wa-tagline"><span class="wa-dot"></span> WhatsApp Ready <span class="wa-sep">·</span> 100% local processing · max 1 MB</div>
+            <div class="wa-tagline"><span class="wa-dot" title="WhatsApp Ready"></span> WhatsApp Ready <span class="wa-sep">·</span> 100% local processing · max 1 MB</div>
           </div>
           <div class="wa-header-actions">
             <button type="button" class="wa-icon-btn" id="theme-toggle" title="Toggle theme" aria-label="Toggle theme">☀</button>
@@ -84,30 +84,12 @@
               <input id="visual-input" type="file" accept="video/*,.mp4,.webm,.mov,.mkv,.m4v,.avi,.ogv,.3gp,.flv,.wmv,.mpeg,.mpg,.mts,.ts" hidden />
               <span class="dz-icon" aria-hidden="true">🎬</span>
               <span class="dz-title" id="visual-name">Drop a video here, or click to browse</span>
-              <span class="dz-sub" id="visual-meta">Any video format — MKV, HEVC, AV1, AVI, MOV and more are converted in your browser if needed. Image/GIF auto-switches tabs.</span>
+              <span class="dz-sub" id="visual-meta">Any video format — MKV, HEVC, AV1, AVI, MOV and more are converted in your browser if needed.</span>
+              <div class="dz-actions">
+                <button type="button" class="btn tiny ghost" id="btn-replace" hidden>Replace</button>
+                <button type="button" class="btn tiny" id="btn-clear" hidden>Clear</button>
+              </div>
             </label>
-            <div class="preview-row">
-              <div class="preview-box"><img id="visual-preview" alt="Visual preview" hidden /></div>
-              <button type="button" class="btn tiny ghost" id="gradient-btn">No picture? Use a gradient cover</button>
-            </div>
-
-            <div class="field" id="crop-field" hidden>
-              <label class="field-label">Crop region <span class="hint">drag to move · corners to resize</span></label>
-              <div class="crop-editor" id="crop-editor">
-                <img id="crop-image" alt="Crop preview" />
-                <div class="crop-overlay">
-                  <div class="crop-box" id="crop-box">
-                    <i class="ch nw" data-h="nw"></i><i class="ch ne" data-h="ne"></i>
-                    <i class="ch sw" data-h="sw"></i><i class="ch se" data-h="se"></i>
-                  </div>
-                </div>
-              </div>
-              <div class="crop-actions">
-                <button type="button" class="btn tiny ghost" id="crop-full">Full frame</button>
-                <button type="button" class="btn tiny ghost" id="crop-square">Center 1:1</button>
-                <span class="micro" id="crop-readout">Full frame</span>
-              </div>
-            </div>
           </div>
         </section>
 
@@ -119,8 +101,8 @@
 
             <div id="video-trim-field" hidden>
               <div class="vt-editor">
-                <video id="vt-video" playsinline preload="auto"></video>
-                <div class="vt-track" id="vt-track" title="Drag handles to trim · drag the middle to slide · click to scrub">
+                <div class="vt-video-wrap">
+                  <video id="vt-video" playsinline preload="auto"></video>
                   <canvas id="vt-wave"></canvas>
                   <div class="vt-dim left" id="vt-dim-left"></div>
                   <div class="vt-dim right" id="vt-dim-right"></div>
@@ -129,17 +111,44 @@
                   <div class="vt-handle right" id="vt-handle-end" data-side="end"></div>
                   <div class="vt-playhead" id="vt-playhead"></div>
                   <div class="vt-tip" id="vt-tip"></div>
+                  <div class="vt-overlay-controls">
+                    <button type="button" class="btn tiny ghost" id="vt-play">▶ Play Clip</button>
+                    <button type="button" class="btn tiny ghost" id="vt-from-cursor">From Cursor</button>
+                    <button type="button" class="btn tiny ghost" id="vt-last-2s">Last 2s</button>
+                    <button type="button" class="btn tiny ghost" id="vt-full">Full</button>
+                    <span class="vt-loop-chip"><input id="vt-loop" type="checkbox" /> Loop: <span id="vt-loop-text">Off</span></span>
+                  </div>
                 </div>
+                <div class="vt-quick">
+                  <span class="vt-quick-label">Quick length:</span>
+                  <button type="button" class="btn tiny ghost vt-len active" data-vlen="0">Full</button>
+                  <button type="button" class="btn tiny ghost vt-len" data-vlen="3">3s</button>
+                  <button type="button" class="btn tiny ghost vt-len" data-vlen="5">5s</button>
+                  <button type="button" class="btn tiny ghost vt-len" data-vlen="10">10s</button>
+                  <button type="button" class="btn tiny ghost vt-len" data-vlen="15">15s</button>
+                </div>
+                <div class="vt-time-row">
+                  <div class="vt-time-cell">
+                    <label class="vt-time-label">Start</label>
+                    <div class="vt-time-inputs">
+                      <input id="trim-start" type="number" min="0" step="0.1" value="0" />
+                      <button type="button" class="btn tiny ghost" id="btn-start-dec">−</button>
+                      <button type="button" class="btn tiny ghost" id="btn-start-inc">+</button>
+                      <button type="button" class="btn tiny" id="btn-set-in">Set In</button>
+                    </div>
+                  </div>
+                  <div class="vt-time-cell">
+                    <label class="vt-time-label">End</label>
+                    <div class="vt-time-inputs">
+                      <input id="trim-end" type="number" min="0" step="0.1" value="0" />
+                      <button type="button" class="btn tiny ghost" id="btn-end-dec">−</button>
+                      <button type="button" class="btn tiny ghost" id="btn-end-inc">+</button>
+                      <button type="button" class="btn tiny" id="btn-set-out">Set Out</button>
+                    </div>
+                  </div>
+                </div>
+                <p class="micro" id="vt-readout">Selected: 0.0 s</p>
               </div>
-              <div class="vt-controls">
-                <button type="button" class="btn tiny ghost" id="vt-play">▶ Preview</button>
-                <button type="button" class="btn tiny ghost" data-vlen="3">3s</button>
-                <button type="button" class="btn tiny ghost" data-vlen="5">5s</button>
-                <button type="button" class="btn tiny ghost" data-vlen="10">10s</button>
-                <button type="button" class="btn tiny ghost" id="vt-full">Full</button>
-                <label class="check"><input id="vt-loop" type="checkbox" checked /> Loop</label>
-              </div>
-              <p class="micro" id="vt-readout"></p>
             </div>
 
             <div id="audio-section" hidden>
@@ -151,16 +160,16 @@
               </label>
               <audio id="audio-preview" controls hidden></audio>
               <div class="field" id="trim-field">
-                <label class="field-label" for="trim-start">Audio trim <span class="hint">up to 10 seconds</span></label>
+                <label class="field-label" for="trim-start-alt">Audio trim <span class="hint">up to 10 seconds</span></label>
                 <div class="range-row">
-                  <label for="trim-start">Start</label>
-                  <input id="trim-start" type="range" min="0" max="10" step="0.1" value="0" disabled />
-                  <output id="trim-start-out" for="trim-start">0.0s</output>
+                  <label for="trim-start-alt">Start</label>
+                  <input id="trim-start-alt" type="range" min="0" max="10" step="0.1" value="0" disabled />
+                  <output id="trim-start-out" for="trim-start-alt">0.0s</output>
                 </div>
                 <div class="range-row">
-                  <label for="trim-length">Length</label>
-                  <input id="trim-length" type="range" min="0.4" max="10" step="0.1" value="4" disabled />
-                  <output id="trim-length-out" for="trim-length">4.0s</output>
+                  <label for="trim-length-alt">Length</label>
+                  <input id="trim-length-alt" type="range" min="0.4" max="10" step="0.1" value="4" disabled />
+                  <output id="trim-length-out" for="trim-length-alt">4.0s</output>
                 </div>
                 <div class="trim-presets">
                   <button type="button" class="btn tiny ghost" data-len="3">3s</button>
@@ -207,7 +216,7 @@
                 </select>
               </div>
               <div class="field">
-                <label class="field-label" for="gain">Audio volume <output id="gain-out">100%</output></label>
+                <label class="field-label" for="gain">Audio <output id="gain-out">100%</output></label>
                 <input id="gain" type="range" min="50" max="250" step="5" value="100" />
               </div>
               <div class="chip-row">
@@ -216,6 +225,7 @@
               </div>
               <input id="normalize" type="checkbox" checked hidden />
               <input id="fade" type="checkbox" checked hidden />
+              <input id="still" type="checkbox" hidden />
               <button type="button" class="btn ghost wide" id="analyze-btn">Analyze Quality Options</button>
               <p class="micro">Optional: preview size presets &amp; custom grid, or click Create Sticker (Auto) directly.</p>
 
@@ -231,8 +241,6 @@
                     <option value="16">16 kbps</option>
                   </select>
                 </div>
-                <label class="check"><input id="still" type="checkbox" /> Use a still frame (video only)</label>
-                <label class="check"><input id="fast-mode" type="checkbox" checked /> Fast encode (recommended)</label>
               </details>
             </div>
           </div>
@@ -244,7 +252,7 @@
           <div class="wa-step-body">
             <p class="wa-locked" id="step4-locked">Select a video in Step 1 to create your sticker.</p>
             <div id="create-section" hidden>
-              <p class="micro">Sticker metadata (optional, shown under the sticker in WhatsApp and remembered automatically)</p>
+              <p class="micro">Sticker metadata (optional — shown under the sticker in WhatsApp and remembered automatically)</p>
               <div class="field-grid">
                 <div class="field">
                   <label class="field-label" for="pack-name">Pack Name</label>
@@ -254,17 +262,17 @@
                   <label class="field-label" for="author">Author / Publisher</label>
                   <input id="author" type="text" maxlength="80" placeholder="e.g. 4x4Tools" />
                 </div>
-              </div>
-              <div class="field">
-                <label class="field-label" for="emoji">Emoji Tag</label>
-                <input id="emoji" type="text" maxlength="24" value="🔊" />
-                <div class="trim-presets" id="emoji-chips">
-                  <button type="button" class="btn tiny ghost" data-emoji="🔊">🔊</button>
-                  <button type="button" class="btn tiny ghost" data-emoji="😂">😂</button>
-                  <button type="button" class="btn tiny ghost" data-emoji="🔥">🔥</button>
-                  <button type="button" class="btn tiny ghost" data-emoji="💀">💀</button>
-                  <button type="button" class="btn tiny ghost" data-emoji="🎵">🎵</button>
-                  <button type="button" class="btn tiny ghost" data-emoji="❤️">❤️</button>
+                <div class="field">
+                  <label class="field-label" for="emoji">Emoji Tag</label>
+                  <input id="emoji" type="text" maxlength="24" value="🔊" />
+                  <div class="trim-presets" id="emoji-chips">
+                    <button type="button" class="btn tiny ghost" data-emoji="🔊">🔊</button>
+                    <button type="button" class="btn tiny ghost" data-emoji="😂">😂</button>
+                    <button type="button" class="btn tiny ghost" data-emoji="🔥">🔥</button>
+                    <button type="button" class="btn tiny ghost" data-emoji="💀">💀</button>
+                    <button type="button" class="btn tiny ghost" data-emoji="🎵">🎵</button>
+                    <button type="button" class="btn tiny ghost" data-emoji="❤️">❤️</button>
+                  </div>
                 </div>
               </div>
               <button type="button" id="create-btn" class="btn primary wide" disabled>Create Sticker (Auto)</button>
@@ -318,8 +326,8 @@
       <div class="section-heading"><h2>How it works</h2><p>The same format WhatsApp uses, generated in your browser.</p></div>
       <div class="steps">
         <article><span>01</span><h3>Pick your clip</h3><p>Upload a voice note, song, sound effect, photo, GIF or a short video. Or use a gradient cover if you only have audio.</p></article>
-        <article><span>02</span><h3>Trim &amp; style</h3><p>Choose the exact 0.4–10 second moment, frame it square, add pack name, author and emoji.</p></article>
-        <article><span>03</span><h3>Get two files</h3><p>A 512×512 WebP sticker with embedded sound metadata, plus an Ogg/Opus audio file under 1 MB.</p></article>
+        <article><span>02</span><h3>Trim &amp; style</h3><p>Choose the exact moment, frame it square, add pack name, author and emoji.</p></article>
+        <article><span>03</span><h3>Send</h3><p>Download the MP4 with sound mixed in, then attach it in WhatsApp like a normal video.</p></article>
       </div>
     </section>
 
