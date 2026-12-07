@@ -431,6 +431,29 @@
     return new File([blob], name, { type });
   }
 
+  // ---------------------------------------------------------------- waveform drawing
+  function drawVideoWave(peaks) {
+    const c = el.vtWave;
+    if (!c || !peaks || !peaks.length) return;
+    const rect = c.parentElement.getBoundingClientRect();
+    c.width = Math.max(200, rect.width);
+    c.height = Math.max(40, rect.height);
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.fillStyle = "#1fe0b0";
+    const half = c.height / 2;
+    const step = Math.max(1, Math.floor(peaks.length / c.width));
+    let max = 0;
+    for (let i = 0; i < peaks.length; i += step) max = Math.max(max, Math.abs(peaks[i]));
+    if (max < 0.0001) max = 1;
+    let x = 0;
+    for (let i = 0; i < peaks.length; i += step) {
+      const h = (Math.abs(peaks[i]) / max) * half;
+      ctx.fillRect(x, half - h, Math.max(1, Math.ceil(c.width / peaks.length * step)), h * 2);
+      x += Math.max(1, Math.ceil(c.width / peaks.length * step));
+    }
+  }
+
   // ---------------------------------------------------------------- step 2 trimmer
   function renderVideoTrim() {
     const dur = state.videoDuration || 0;
@@ -666,6 +689,7 @@
           const extracted = await withTimeout(extractAudioFromVideo(file, duration, 0), 16000, null);
           if (!extracted) throw new Error("Video audio took too long to extract.");
           await withTimeout(handleAudioFile(extracted, { label: "Audio from video", fromVideo: true }), 10000, null);
+          if (state.audioInfo && state.audioInfo.peaks) drawVideoWave(state.audioInfo.peaks);
           renderVideoTrim();
         } catch (err) {
           state.audioFromVideo = false;
