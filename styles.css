@@ -173,16 +173,15 @@ input[type="number"] { width: 70px; background: var(--panel-2); border: 1px soli
 
 /* ---- Step 2 trimmer (waveform integrated over video) ---- */
 .vt-editor { display: flex; flex-direction: column; gap: 10px; }
-.vt-video-wrap { position: relative; border-radius: 14px; background: #050a0d; border: 1px solid var(--line); overflow: hidden; }
+.vt-video-preview { border-radius: 14px; background: #050a0d; border: 1px solid var(--line); overflow: hidden; }
 #vt-video { width: 100%; height: auto; display: block; background: #000; }
-#vt-wave {
-  position: absolute; inset: 0; width: 100%; height: 100%; display: block;
-  pointer-events: none; background: linear-gradient(to bottom, transparent 60%, rgba(0,168,132,.35));
-}
-.vt-dim { position: absolute; top: 0; bottom: 0; width: 18px; pointer-events: none; }
-.vt-dim.left { left: 0; background: linear-gradient(to right, rgba(0,0,0,.55), transparent); }
-.vt-dim.right { right: 0; background: linear-gradient(to left, rgba(0,0,0,.55), transparent); }
-.vt-selection { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: rgba(0,168,132,.18); border: 1px solid rgba(0,168,132,.5); pointer-events: none; }
+
+.vt-waveform-wrap { position: relative; height: 78px; border-radius: 10px; background: #050a0d; border: 1px solid var(--line); overflow: hidden; margin-top: 6px; }
+#vt-wave { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; background: #050a0d; }
+.vt-dim { position: absolute; top: 0; bottom: 0; width: 16px; pointer-events: none; }
+.vt-dim.left { left: 0; background: linear-gradient(to right, rgba(0,0,0,.6), transparent); }
+.vt-dim.right { right: 0; background: linear-gradient(to left, rgba(0,0,0,.6), transparent); }
+.vt-selection { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: rgba(0,168,132,.16); border: 1px solid rgba(0,168,132,.5); pointer-events: none; }
 .vt-handle {
   position: absolute; top: 0; bottom: 0; width: 8px; background: var(--green-bright);
   border: 1.5px solid #000; border-radius: 2px; cursor: ew-resize; z-index: 5;
@@ -194,17 +193,15 @@ input[type="number"] { width: 70px; background: var(--panel-2); border: 1px soli
   left: 0; pointer-events: none; z-index: 4;
 }
 .vt-tip {
-  position: absolute; top: -26px; left: 0; transform: translateX(-50%);
+  position: absolute; top: -24px; left: 0; transform: translateX(-50%);
   font-size: 11px; color: var(--muted); pointer-events: none; white-space: nowrap;
 }
-.vt-overlay-controls {
-  position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; z-index: 6;
-  background: rgba(5,10,13,.75); padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line);
-}
-.vt-loop-chip { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+
+.vt-controls-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.vt-loop-chip { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); margin-left: auto; }
 .vt-loop-chip input { accent-color: var(--green); }
 
-.vt-quick { display: flex; gap: 6px; align-items: center; }
+.vt-quick { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
 .vt-quick-label { font-size: 12px; color: var(--muted); }
 .vt-len { border: 1px solid var(--line); background: var(--panel-2); color: var(--text); }
 .vt-len.active { border-color: var(--green); color: var(--green-bright); background: rgba(0,168,132,.14); }
@@ -221,10 +218,6 @@ input[type="number"] { width: 70px; background: var(--panel-2); border: 1px soli
 .result-preview img {
   width: 200px; height: 200px; object-fit: contain; border-radius: 18px;
   background: #050a0d; border: 1px solid var(--line); image-rendering: auto;
-}
-.result-preview video {
-  width: 240px; max-height: 300px; object-fit: contain; border-radius: 18px;
-  background: #050a0d; border: 1px solid var(--line);
 }
 .result-preview [hidden] { display: none; }
 .result-side h4 { margin: 0 0 8px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }

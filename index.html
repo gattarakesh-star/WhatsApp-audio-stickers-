@@ -101,8 +101,10 @@
 
             <div id="video-trim-field" hidden>
               <div class="vt-editor">
-                <div class="vt-video-wrap">
+                <div class="vt-video-preview">
                   <video id="vt-video" playsinline preload="auto"></video>
+                </div>
+                <div class="vt-waveform-wrap">
                   <canvas id="vt-wave"></canvas>
                   <div class="vt-dim left" id="vt-dim-left"></div>
                   <div class="vt-dim right" id="vt-dim-right"></div>
@@ -111,13 +113,13 @@
                   <div class="vt-handle right" id="vt-handle-end" data-side="end"></div>
                   <div class="vt-playhead" id="vt-playhead"></div>
                   <div class="vt-tip" id="vt-tip"></div>
-                  <div class="vt-overlay-controls">
-                    <button type="button" class="btn tiny ghost" id="vt-play">▶ Play Clip</button>
-                    <button type="button" class="btn tiny ghost" id="vt-from-cursor">From Cursor</button>
-                    <button type="button" class="btn tiny ghost" id="vt-last-2s">Last 2s</button>
-                    <button type="button" class="btn tiny ghost" id="vt-full">Full</button>
-                    <span class="vt-loop-chip"><input id="vt-loop" type="checkbox" /> Loop: <span id="vt-loop-text">Off</span></span>
-                  </div>
+                </div>
+                <div class="vt-controls-row">
+                  <button type="button" class="btn tiny ghost" id="vt-play">▶ Play Clip</button>
+                  <button type="button" class="btn tiny ghost" id="vt-from-cursor">From Cursor</button>
+                  <button type="button" class="btn tiny ghost" id="vt-last-2s">Last 2s</button>
+                  <button type="button" class="btn tiny ghost" id="vt-full">Full</button>
+                  <span class="vt-loop-chip"><input id="vt-loop" type="checkbox" /> Loop: <span id="vt-loop-text">Off</span></span>
                 </div>
                 <div class="vt-quick">
                   <span class="vt-quick-label">Quick length:</span>
@@ -280,29 +282,25 @@
               <div class="progress" id="progress-wrap" hidden><div id="progress-bar"></div></div>
 
               <div class="card result" id="result" hidden>
-                <div class="step-head"><span class="step-num done">✓</span><div><h3>Your video sticker is ready</h3><p id="result-summary"></p></div></div>
+                <div class="step-head"><span class="step-num done">✓</span><div><h3>Your sticker is ready</h3><p id="result-summary"></p></div></div>
                 <div class="result-grid">
                   <div class="result-preview">
-                    <video id="result-video" controls playsinline hidden></video>
                     <img id="result-image" alt="Generated WhatsApp audio sticker preview" />
                     <audio id="result-audio" controls></audio>
                   </div>
                   <div class="result-side">
-                    <h4>Send directly in WhatsApp</h4>
-                    <a class="btn primary wide" id="download-mp4" download="sticker-video.mp4">⬇ Video with sound (.mp4)</a>
-                    <p class="micro">This MP4 contains the whole clip with audio mixed in. Download it and attach it in WhatsApp like a normal video — it plays with sound.</p>
-                    <h4>Sticker files (advanced)</h4>
-                    <div class="download-row">
-                      <a class="btn ghost" id="download-webp" download="sticker.webp">⬇ Sticker (.webp)</a>
-                      <a class="btn ghost" id="download-ogg" download="sticker.ogg">⬇ Sound (.ogg)</a>
-                    </div>
-                    <p class="micro">The .webp is the WhatsApp sticker file; the .ogg is its paired sound. Keep both together if you import the sticker.</p>
-                    <h4>How to send the MP4</h4>
+                    <h4>Download sticker</h4>
+                    <a class="btn primary wide" id="download-webp" download="sticker.webp">⬇ Sticker (.webp)</a>
+                    <a class="btn ghost wide" id="download-ogg" download="sticker.ogg">⬇ Sound (.ogg)</a>
+                    <p class="micro">Send the <strong>.webp</strong> as a sticker in WhatsApp, then play the <strong>.ogg</strong> sound with it. Keep both files together.</p>
+                    <h4>How to send it</h4>
                     <ol class="send-steps">
-                      <li>Download the <strong>.mp4</strong> above.</li>
-                      <li>Open WhatsApp and attach it like a normal video.</li>
-                      <li>It plays with sound automatically — no pairing needed.</li>
+                      <li>Download both files to your phone.</li>
+                      <li>Open WhatsApp, go to <strong>Message Yourself</strong> (or any chat).</li>
+                      <li>Send the <strong>.webp</strong> as a sticker, then play the <strong>.ogg</strong> audio file.</li>
+                      <li>Tap the sticker in chat to hear the audio, then <strong>★ Add to Favourites</strong>.</li>
                     </ol>
+                    <p class="micro">Direct sticker sending inside WhatsApp Web needs a browser extension; this site produces the same sticker files.</p>
                     <button type="button" class="btn tiny ghost" id="reset-btn">Make another</button>
                   </div>
                 </div>
